@@ -450,7 +450,7 @@ export class WorldRenderer {
 
     // 1. Attack swing / cast recoil window right after striking
     if (u.attackCooldown > 0) {
-      const stats = world.getUnitEffectiveStats(u);
+      const stats = world.getEffectiveUnitStats(u);
       if (u.attackCooldown >= Math.max(1, stats.attackCooldownTicks - 5)) {
         return "act";
       }
@@ -461,6 +461,7 @@ export class WorldRenderer {
       u.path.length === 0 &&
       activeOrder &&
       (activeOrder.kind === "gather" ||
+        activeOrder.kind === "gatherForest" ||
         activeOrder.kind === "build" ||
         activeOrder.kind === "repair")
     ) {
@@ -475,7 +476,7 @@ export class WorldRenderer {
         (activeOrder.kind === "move" ||
           activeOrder.kind === "attackMove" ||
           activeOrder.kind === "patrol" ||
-          activeOrder.kind === "returnCargo"));
+          activeOrder.kind === "returnResource"));
     if (isMoving) {
       const walkStep = Math.floor((world.tick + u.id * 3) / 4) % 4;
       if (walkStep === 1) return "w1";
@@ -510,7 +511,6 @@ export class WorldRenderer {
 
     const tick = world.tick;
     const cx = sx + wPx / 2;
-    const cy = sy + hPx / 2;
     const progRatio = Math.max(
       0,
       Math.min(1, 1 - active.remainingTicks / Math.max(1, active.totalTicks)),
@@ -519,11 +519,12 @@ export class WorldRenderer {
     if (active.kind === "unit") {
       // Check if held at 1 tick due to supply cap
       const player = world.players.get(b.owner);
-      const unitDef = world.getUnitDef({ owner: b.owner, defId: active.defId });
+      const unitDef = world.getFactionForPlayer(b.owner).units[active.defId];
       const supplyBlocked =
         active.remainingTicks <= 1 &&
         player !== undefined &&
-        player.supplyUsed + unitDef.supply > player.supplyCap;
+        unitDef !== undefined &&
+        player.supplyUsed + unitDef.supplyCost > player.supplyCap;
 
       // 1. Warm flickering hearth/doorway work glow
       const pulse = 0.22 + 0.14 * Math.sin((tick + b.id * 5) * 0.35);
