@@ -150,10 +150,11 @@ export class InputController {
     }
 
     // Control groups 0-9 (Digit0..Digit9)
+    // Both Ctrl+0-9 and Alt+0-9 assign (Firefox-safe across Linux/Windows/macOS)
     if (code.startsWith("Digit") && code.length === 6) {
       const slot = Number(code.charAt(5));
       if (!Number.isNaN(slot)) {
-        if (mods.ctrl) {
+        if (mods.ctrl || mods.alt) {
           this.selection.assignGroup(slot, false);
         } else if (mods.shift) {
           this.selection.assignGroup(slot, true);
@@ -534,8 +535,20 @@ export class InputController {
       ];
     }
 
-    // 2. Workers smart actions: resource node, forest tile, or damaged/incomplete friendly building
+    // 2. Workers smart actions: incomplete building (e.g. Quarry), resource node, forest/brush, or damaged building
     if (workerIds.length > 0) {
+      const friendly = this.findFriendlyUnderCursor(world);
+      if (friendly && friendly.kind === "building" && !friendly.complete) {
+        return [
+          {
+            type: "repair",
+            playerId: this.playerId,
+            unitIds: workerIds,
+            buildingId: friendly.id,
+            queue,
+          },
+        ];
+      }
       const res = this.findResourceUnderCursor(world);
       if (res) {
         return [
@@ -561,8 +574,7 @@ export class InputController {
           },
         ];
       }
-      const friendly = this.findFriendlyUnderCursor(world);
-      if (friendly && friendly.kind === "building" && (!friendly.complete || friendly.hp < friendly.maxHp)) {
+      if (friendly && friendly.kind === "building" && friendly.hp < friendly.maxHp) {
         return [
           {
             type: "repair",
@@ -615,7 +627,7 @@ export class InputController {
     const cmd: SimCommand = {
       type: "build",
       playerId: this.playerId,
-      unitIds: [workers[0]!.id],
+      unitIds: workers.map((w) => w.id),
       buildingDefId: defId,
       tx: tile.tx,
       ty: tile.ty,

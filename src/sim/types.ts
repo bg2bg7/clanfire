@@ -5,6 +5,9 @@ export const HALF_TILE = 500;
 export const TICKS_PER_SECOND = 20;
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
 export const MAX_SUPPLY_CAP = 100;
+export const FULL_EFFICIENCY_PERMILLE = 1000;
+export const MIN_EFFICIENCY_PERMILLE = 250;
+export const RAW_FLINT_EFFICIENCY_PERMILLE = 250;
 
 export type EntityId = number;
 export type PlayerId = number;
@@ -58,7 +61,15 @@ export type Order =
   | { kind: "gather"; resourceId: EntityId }
   | { kind: "gatherForest"; tx: number; ty: number }
   | { kind: "returnResource"; dropOffId: EntityId }
-  | { kind: "build"; buildingDefId: string; tx: number; ty: number; buildingId?: EntityId }
+  | {
+      kind: "build";
+      buildingDefId: string;
+      tx: number;
+      ty: number;
+      buildingId?: EntityId;
+      /** Previous task or location to auto-resume after construction completes. */
+      resumeOrder?: Order;
+    }
   | { kind: "repair"; buildingId: EntityId }
   | { kind: "castAbility"; abilityId: string; x: number; y: number };
 
@@ -81,6 +92,8 @@ export interface UnitEntity {
   // Worker carrying state
   carryingType: ResourceType | null;
   carryingAmount: number;
+  /** Effective yield multiplier in permille (1000 = 100%) captured when harvesting. */
+  carryingEffPermille: number;
   lastGatherTarget:
     | { kind: "node"; resourceId: EntityId }
     | { kind: "forest"; tx: number; ty: number }
@@ -118,6 +131,12 @@ export interface BuildingEntity {
   rallyResourceId: EntityId | null;
   rallyForestTile: TilePos | null;
   attackCooldown: number;
+  /** Number of workers that contributed build progress on the current tick (reset each tick). */
+  buildersThisTick: number;
+  /** Integer fractional accumulators (denominator = buildTotal * 100) for multi-builder extra cost. */
+  extraCostFoodAcc: number;
+  extraCostTimberAcc: number;
+  extraCostFlintAcc: number;
 }
 
 export interface ResourceNode {
@@ -128,8 +147,13 @@ export interface ResourceNode {
   ty: number;
   x: number;
   y: number;
+  /** Remaining richness before hitting the permanent 25% efficiency floor (node is never destroyed). */
   amount: number;
   maxAmount: number;
+  /** Current node efficiency in permille (1000 = 100%, floors permanently at 250 = 25%). */
+  efficiencyPermille: number;
+  /** Optional completed or under-construction Quarry building on this Flint outcrop. */
+  quarryBuildingId: EntityId | null;
 }
 
 export interface Projectile {

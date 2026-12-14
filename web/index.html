@@ -38,9 +38,11 @@
         </div>
 
         <div class="top-meta">
+          <span id="season-badge" class="badge" title="Current Season (cycles every 60s)">Spring · F120%</span>
           <span id="faction-badge" class="badge">Homo sapiens</span>
           <span id="tick-badge" class="mono">00:00 (t0)</span>
-          <button id="btn-tutorial" class="btn btn-sm btn-accent" type="button">Tutorial</button>
+          <button id="btn-tutorial" class="btn btn-sm btn-accent" type="button">Sapiens Tutorial</button>
+          <button id="btn-hotkey-tutorial" class="btn btn-sm" type="button">Hotkeys Tutorial</button>
           <button id="btn-toggle-debug" class="btn btn-sm active" type="button">Debug</button>
         </div>
       </header>
@@ -121,17 +123,21 @@
         </div>
 
         <div id="selection-panel">
-          <div id="selection-header">No selection</div>
-          <div id="subgroup-bar"></div>
+          <div class="sel-top-row">
+            <div id="selection-header">No selection</div>
+            <div id="subgroup-bar"></div>
+          </div>
+          <div id="unit-icon-tray" class="hidden" aria-label="Selected Units"></div>
           <div id="selection-details"></div>
           <div id="hotkey-hint">
             <kbd>Space</kbd> Select/Box &nbsp;
             <kbd>E</kbd> Smart &nbsp;
             <kbd>Q</kbd> Move &nbsp;
+            <kbd>Shift+Q</kbd> Queue &nbsp;
             <kbd>A</kbd> Attack &nbsp;
             <kbd>B</kbd> Build &nbsp;
-            <kbd>.</kbd> Idle Worker &nbsp;
-            <kbd>,</kbd> All Combat
+            <kbd>.</kbd> Idle &nbsp;
+            <kbd>,</kbd> Combat
           </div>
         </div>
 

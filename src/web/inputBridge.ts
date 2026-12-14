@@ -8,6 +8,7 @@ export interface InputBridgeCallbacks {
   getInput: () => InputController;
   getCamera: () => Camera;
   enqueueCommands: (cmds: SimCommand[]) => void;
+  onKeyEvent?: (code: string, mods: Modifiers, cmds: SimCommand[], phase: "down" | "up") => void;
 }
 
 function getMods(ev: KeyboardEvent | MouseEvent): Modifiers {
@@ -195,35 +196,45 @@ export class BrowserInputBridge {
       }
     });
 
-    // Global keyboard controls (click-optional hotkeys)
+    // Global keyboard controls (click-optional hotkeys, Firefox-safe)
     window.addEventListener("keydown", (ev) => {
       if (isEditableTarget(ev.target)) return;
 
       const input = this.cb.getInput();
       const kb = input.keybinds;
+      const isDigit = ev.code.startsWith("Digit") && ev.code.length === 6;
       const shouldPrevent =
         ev.code === kb.selection.selectOrBoxHold ||
         ev.code === kb.selection.cycleSubgroup ||
+        ev.code === kb.selection.idleWorker ||
+        ev.code === kb.selection.allCombat ||
+        ev.code === "Slash" ||
+        ev.code === "Quote" ||
         ev.code === kb.camera.panUp ||
         ev.code === kb.camera.panDown ||
         ev.code === kb.camera.panLeft ||
         ev.code === kb.camera.panRight ||
-        ev.code === kb.commands.cancel;
+        ev.code === kb.commands.cancel ||
+        (isDigit && (ev.ctrlKey || ev.altKey || ev.metaKey));
       if (shouldPrevent) ev.preventDefault();
 
       if (ev.repeat) return;
       this.heldKeys.add(ev.code);
-      const cmds = input.onKeyDown(ev.code, getMods(ev), this.cb.getWorld(), performance.now());
+      const mods = getMods(ev);
+      const cmds = input.onKeyDown(ev.code, mods, this.cb.getWorld(), performance.now());
       if (cmds.length > 0) this.cb.enqueueCommands(cmds);
+      this.cb.onKeyEvent?.(ev.code, mods, cmds, "down");
     });
 
     window.addEventListener("keyup", (ev) => {
       this.heldKeys.delete(ev.code);
       if (isEditableTarget(ev.target)) return;
+      const mods = getMods(ev);
       const cmds = this.cb
         .getInput()
-        .onKeyUp(ev.code, getMods(ev), this.cb.getWorld(), performance.now());
+        .onKeyUp(ev.code, mods, this.cb.getWorld(), performance.now());
       if (cmds.length > 0) this.cb.enqueueCommands(cmds);
+      this.cb.onKeyEvent?.(ev.code, mods, cmds, "up");
     });
 
     window.addEventListener("blur", () => {

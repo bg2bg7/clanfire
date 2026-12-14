@@ -30,7 +30,8 @@
     "housing": "KeyT",
     "barracks": "KeyB",
     "forge": "KeyK",
-    "special": "KeyM"
+    "special": "KeyM",
+    "quarry": "KeyQ"
   },
   "camera": {
     "panUp": "ArrowUp",

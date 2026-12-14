@@ -12,7 +12,7 @@ import { attachDebugApi, type ClanfireSnapshot, type RestartOptions } from "./de
 import { WebHud } from "./hud.ts";
 import { BrowserInputBridge } from "./inputBridge.ts";
 import { MinimapRenderer } from "./minimap.ts";
-import { SapiensTutorial } from "./tutorial.ts";
+import { TutorialManager, type TutorialMode } from "./tutorial.ts";
 
 class ClanfireWebApp {
   private worldCanvas = document.getElementById("world-canvas") as HTMLCanvasElement;
@@ -23,8 +23,8 @@ class ClanfireWebApp {
   private atlas = new SpriteAtlas();
   private worldRenderer = new WorldRenderer(this.atlas);
   private minimapRenderer = new MinimapRenderer();
-  private hud = new WebHud();
-  private tutorial = new SapiensTutorial();
+  private hud = new WebHud(this.atlas);
+  private tutorial = new TutorialManager();
 
   private keybinds!: KeybindConfig;
   private world!: World;
@@ -59,6 +59,8 @@ class ClanfireWebApp {
       getInput: () => this.input,
       getCamera: () => this.camera,
       enqueueCommands: (cmds) => this.pendingCmds.push(...cmds),
+      onKeyEvent: (code, mods, cmds, phase) =>
+        this.tutorial.recordKeyEvent(code, mods, cmds, phase),
     });
 
     this.bindDebugToolbar();
@@ -76,11 +78,36 @@ class ClanfireWebApp {
     if (!Number.isNaN(s) && s > 0) this.seed = Math.floor(s);
     if (params.get("fog") === "0" || params.get("reveal") === "1") this.revealFog = true;
     if (params.get("observer") === "1") this.observerMode = true;
-    if (params.get("tutorial") === "1") {
+    const tut = params.get("tutorial");
+    if (tut === "hotkeys") {
       this.faction = "sapiens";
       this.observerMode = false;
-      this.tutorial.start();
+      this.tutorial.start("hotkeys");
+    } else if (tut === "1" || tut === "sapiens") {
+      this.faction = "sapiens";
+      this.observerMode = false;
+      this.tutorial.start("sapiens");
     }
+  }
+
+  private setupHotkeySandbox(): void {
+    const p0 = this.world.players.get(0);
+    if (!p0) return;
+    p0.resources.food = 500;
+    p0.resources.timber = 500;
+    p0.resources.flint = 500;
+
+    // Pre-built Hunter's Lodge, extra Hide Tent, and mixed combat squad so every hotkey works immediately
+    this.world.spawnBuilding(0, "sapiens_lodge", 12, 11, true);
+    this.world.spawnBuilding(0, "sapiens_tent", 6, 12, true);
+    this.world.spawnBuilding(0, "sapiens_tent", 9, 12, true);
+
+    const sr1 = this.world.spawnUnit(0, "sapiens_spear_runner", 11500, 10500);
+    sr1.hp = 52; // Partially injured so damage bar & tint are immediately visible in the unit tray
+    this.world.spawnUnit(0, "sapiens_spear_runner", 12300, 10500);
+    this.world.spawnUnit(0, "sapiens_atlatl", 11900, 9800);
+    this.world.spawnUnit(0, "sapiens_fire_bearer", 12700, 9800);
+    this.world.updateFog();
   }
 
   private initMatch(): void {
@@ -95,6 +122,9 @@ class ClanfireWebApp {
         { id: 1, faction: aiFaction, isAI: true },
       ],
     });
+    if (this.tutorial.active && this.tutorial.mode === "hotkeys") {
+      this.setupHotkeySandbox();
+    }
     this.ai0 = this.observerMode ? new SkirmishAI(0) : null;
     this.ai1 = new SkirmishAI(1);
     this.input = new InputController(0, this.keybinds);
@@ -163,6 +193,7 @@ class ClanfireWebApp {
       };
     });
 
+    const sState = this.world.getSeasonState();
     return {
       tick: this.world.tick,
       paused: this.paused,
@@ -173,6 +204,12 @@ class ClanfireWebApp {
       stateHash: `0x${this.world.computeStateHash().toString(16)}`,
       players,
       selection: this.input.selection.getIds(),
+      season: {
+        id: sState.season.id,
+        name: sState.season.name,
+        ticksRemaining: sState.ticksRemaining,
+        multipliers: { ...sState.season.multipliers },
+      },
       tutorial: this.tutorial.getSnapshot(),
     };
   }
@@ -181,6 +218,7 @@ class ClanfireWebApp {
     const debugBar = document.getElementById("debug-bar")!;
     const btnToggleDebug = document.getElementById("btn-toggle-debug")!;
     const btnTutorial = document.getElementById("btn-tutorial")!;
+    const btnHotkeyTutorial = document.getElementById("btn-hotkey-tutorial")!;
     const btnTutSkip = document.getElementById("tut-skip")!;
     const btnTutExit = document.getElementById("tut-exit")!;
     const btnPause = document.getElementById("dbg-pause")!;
@@ -201,7 +239,11 @@ class ClanfireWebApp {
     });
 
     btnTutorial.addEventListener("click", () => {
-      this.startTutorial();
+      this.startTutorial("sapiens");
+    });
+
+    btnHotkeyTutorial.addEventListener("click", () => {
+      this.startTutorial("hotkeys");
     });
 
     btnTutSkip.addEventListener("click", () => {
@@ -211,9 +253,10 @@ class ClanfireWebApp {
 
     btnTutExit.addEventListener("click", () => {
       const wasCompleted = this.tutorial.completed;
+      const wasHotkeys = this.tutorial.mode === "hotkeys";
       this.tutorial.stop();
       this.syncTutorialUi();
-      if (wasCompleted) {
+      if (wasCompleted || wasHotkeys) {
         this.restart({ faction: "sapiens", seed: this.seed, observer: false });
       }
     });
@@ -268,8 +311,8 @@ class ClanfireWebApp {
     btnOverlayRestart.addEventListener("click", doRestart);
   }
 
-  private startTutorial(): void {
-    this.tutorial.start();
+  private startTutorial(mode: TutorialMode = "sapiens"): void {
+    this.tutorial.start(mode);
     this.faction = "sapiens";
     this.observerMode = false;
     this.paused = false;
@@ -279,14 +322,18 @@ class ClanfireWebApp {
 
   private syncTutorialUi(): void {
     const snap = this.tutorial.getSnapshot();
-    const sig = `${snap.active}:${snap.completed}:${snap.stepIndex}`;
+    const sig = `${snap.active}:${snap.mode}:${snap.completed}:${snap.stepIndex}`;
     if (sig === this.lastTutorialRenderSig) return;
     this.lastTutorialRenderSig = sig;
 
     const panel = document.getElementById("tutorial-panel");
     const btnTutorial = document.getElementById("btn-tutorial");
+    const btnHotkeyTutorial = document.getElementById("btn-hotkey-tutorial");
     if (btnTutorial) {
-      btnTutorial.classList.toggle("active", snap.active);
+      btnTutorial.classList.toggle("active", snap.active && snap.mode === "sapiens");
+    }
+    if (btnHotkeyTutorial) {
+      btnHotkeyTutorial.classList.toggle("active", snap.active && snap.mode === "hotkeys");
     }
     if (!panel) return;
 
@@ -296,6 +343,11 @@ class ClanfireWebApp {
     }
 
     panel.classList.remove("hidden");
+    const elKicker = panel.querySelector(".tut-kicker");
+    if (elKicker) {
+      elKicker.textContent =
+        snap.mode === "hotkeys" ? "Hotkeys Tutorial (Firefox-Safe)" : "Homo sapiens Tutorial";
+    }
     const elProg = document.getElementById("tut-progress")!;
     const elFill = document.getElementById("tut-bar-fill") as HTMLElement;
     const elTitle = document.getElementById("tut-title")!;
@@ -307,11 +359,14 @@ class ClanfireWebApp {
     if (snap.completed) {
       elProg.textContent = `${snap.totalSteps} / ${snap.totalSteps}`;
       elFill.style.width = "100%";
-      elTitle.textContent = "Tutorial Complete!";
+      elTitle.textContent =
+        snap.mode === "hotkeys" ? "Hotkeys Mastered!" : "Tutorial Complete!";
       elObj.textContent =
-        "You've mastered the Painted Clans: gathering, forests, supply, Spear-Runners, Atlatl Throwers, and Fire-Bearer abilities.";
+        snap.mode === "hotkeys"
+          ? "You've practiced every click-optional hotkey: Space box-select, E smart command, Shift+Q/E queueing, control groups, Tab subgroups, abilities, build grid, and smart rally."
+          : "You've mastered the Painted Clans: gathering, forests, supply, Spear-Runners, Atlatl Throwers, and Fire-Bearer abilities.";
       elHint.textContent =
-        "Press ',' to select all combat units and 'A' to attack-move across the river fords, or click below to start a fresh skirmish.";
+        "Click below to start a fresh skirmish against the Ridge Kin AI.";
       btnSkip.classList.add("hidden");
       btnExit.textContent = "Start Full Skirmish";
       btnExit.classList.add("btn-accent");
@@ -419,8 +474,12 @@ class ClanfireWebApp {
         self.pendingCmds.push(cmd);
       },
       centerCameraOnPlayer: (playerId = 0) => self.centerCameraOnPlayer(playerId),
-      startTutorial: () => {
-        self.startTutorial();
+      startTutorial: (mode: TutorialMode = "sapiens") => {
+        self.startTutorial(mode);
+        return self.tutorial.getSnapshot();
+      },
+      startHotkeyTutorial: () => {
+        self.startTutorial("hotkeys");
         return self.tutorial.getSnapshot();
       },
       skipTutorialStep: () => {

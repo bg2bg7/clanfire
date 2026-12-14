@@ -91,6 +91,13 @@ export class WorldRenderer {
         TILE_PX,
         TILE_PX,
       );
+      if (r.efficiencyPermille < 1000) {
+        const effRatio = Math.max(0.25, Math.min(1, r.efficiencyPermille / 1000));
+        ctx.fillStyle = "rgba(16, 16, 20, 0.8)";
+        ctx.fillRect(sx + 4, sy + TILE_PX - 5, TILE_PX - 8, 3);
+        ctx.fillStyle = effRatio <= 0.3 ? "#a66444" : effRatio < 0.65 ? "#e6b84c" : "#64d868";
+        ctx.fillRect(sx + 4, sy + TILE_PX - 5, Math.max(2, (TILE_PX - 8) * effRatio), 3);
+      }
     }
 
     // 3. Buildings
@@ -300,12 +307,7 @@ export class WorldRenderer {
       const bDef = faction.buildings[input.buildPlacement.buildingDefId];
       if (bDef) {
         const tile = subToTile(input.cursor.worldX, input.cursor.worldY);
-        const valid = world.map.canPlaceBuilding(
-          tile.tx,
-          tile.ty,
-          bDef.footprintW,
-          bDef.footprintH,
-        );
+        const valid = world.canPlaceBuildingDef(bDef, tile.tx, tile.ty);
         const sx = Math.floor(tile.tx * TILE_PX - camera.x);
         const sy = Math.floor(tile.ty * TILE_PX - camera.y);
         ctx.fillStyle = valid ? "rgba(64, 224, 72, 0.35)" : "rgba(230, 64, 72, 0.38)";

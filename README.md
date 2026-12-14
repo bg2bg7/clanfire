@@ -4,7 +4,7 @@
 
 # Clanfire
 
-**[Play Live on GitHub Pages](https://bg2bg7.github.io/clanfire/)** · **[Start Homo sapiens Tutorial](https://bg2bg7.github.io/clanfire/?tutorial=1)**
+**[Play Live on GitHub Pages](https://bg2bg7.github.io/clanfire/)** · **[Homo sapiens Tutorial](https://bg2bg7.github.io/clanfire/?tutorial=sapiens)** · **[Hotkeys Tutorial](https://bg2bg7.github.io/clanfire/?tutorial=hotkeys)**
 
 A classic 90s-style top-down oblique 2D Real-Time Strategy game (Warcraft II feel with modern QoL) set in hominid prehistory, built with **TypeScript + Bun** and **HTML5 Canvas 2D**, licensed under **GNU AGPLv3**.
 
@@ -52,8 +52,8 @@ High-HP melee bruisers, Thrusting-Spearmen with **Ambush Lunge**, Elder Trackers
 | **Build Mode** | `B` then `H/T/B/K/M` | Shows ghost footprint at cursor; press same key again, `Enter`, or Left-Click to place. |
 | **Train / Research** | `Z, X, C, V` | Grid hotkeys for selected building subgroup (or click HUD buttons). |
 | **Abilities** | `D, F` | Quick-cast at cursor (configurable `confirmClick` per slot). |
-| **Queue Orders** | `Shift` + command | Appends to unit order queue. |
-| **Control Groups / Subgroups** | `0–9` / `Tab` | `Ctrl+0–9` assign, `Shift+0–9` append, `Tab` cycles subgroups. |
+| **Queue Orders** | `Shift` + `Q` / `E` / `A` / `P` | Appends to unit order queue (Firefox-safe; avoids `Shift+Right-Click`). |
+| **Control Groups / Subgroups** | `0–9` / `Tab` | `Ctrl+0–9` or `Alt+0–9` assign (Firefox-safe), `Shift+0–9` append, `Tab` cycles subgroups. |
 | **Idle Worker / All Combat** | `.` / `,` | Cycles idle workers or selects all combat units. |
 | **Camera Pan** | Arrow Keys / Middle-Drag / Edge-Scroll / Minimap | Pan around the 64×64 River Valley map. |
 

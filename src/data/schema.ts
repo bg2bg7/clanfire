@@ -8,7 +8,7 @@ export interface ResourceCost {
 
 export type FactionId = "sapiens" | "neanderthal" | "denisovan";
 
-export type BuildRole = "townHall" | "housing" | "barracks" | "forge" | "special";
+export type BuildRole = "townHall" | "housing" | "barracks" | "forge" | "special" | "quarry";
 
 export type AbilityEffectKind =
   | "warChant"
@@ -78,6 +78,7 @@ export interface BuildingDef {
   trains: string[];
   researches: string[];
   prerequisites: string[];
+  requiresResourceType?: ResourceType;
   attack?: BuildingAttackDef;
   spriteKey: string;
 }
@@ -122,6 +123,7 @@ export type TerrainType =
   | "water"
   | "shallow"
   | "forest"
+  | "brush"
   | "rock";
 
 export interface MapResourceSpawn {
@@ -144,6 +146,7 @@ export interface MapDef {
   height: number;
   terrain: TerrainType[]; // row-major width * height
   forestTimberPerTile: number;
+  brushTimberPerTile: number;
   resources: MapResourceSpawn[];
   starts: MapStartLocation[];
 }

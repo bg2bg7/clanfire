@@ -106,14 +106,25 @@ export function generateAtlasPixels(): AtlasPixelData {
   paintTerrain("tile_shallow", [74, 128, 154], [98, 152, 174]);
   paintTerrain("tile_rock", [96, 94, 92], [122, 120, 116]);
 
-  // Forest tile (pine/broadleaf canopy over grass)
+  // Forest tile (dense old-growth canopy over grass — permanent barrier)
   {
     const [ox, oy] = alloc("tile_forest");
-    fillBox(ox, oy, 0, 0, 32, 32, 64, 98, 50);
-    fillBox(ox, oy, 13, 20, 6, 10, 92, 62, 36);
-    fillCircle(ox, oy, 16, 14, 11, 34, 78, 36);
-    fillCircle(ox, oy, 13, 11, 7, 48, 102, 46);
-    fillCircle(ox, oy, 19, 12, 6, 42, 92, 42);
+    fillBox(ox, oy, 0, 0, 32, 32, 48, 82, 40);
+    fillBox(ox, oy, 13, 20, 6, 10, 86, 56, 32);
+    fillCircle(ox, oy, 16, 14, 12, 26, 66, 30);
+    fillCircle(ox, oy, 12, 10, 7, 38, 88, 38);
+    fillCircle(ox, oy, 20, 12, 6, 34, 78, 34);
+  }
+
+  // Brush tile (thin clearable saplings & scrub — chops into cleared ground)
+  {
+    const [ox, oy] = alloc("tile_brush");
+    fillBox(ox, oy, 0, 0, 32, 32, 76, 114, 58);
+    fillBox(ox, oy, 8, 20, 3, 7, 108, 76, 44);
+    fillBox(ox, oy, 21, 18, 3, 7, 108, 76, 44);
+    fillCircle(ox, oy, 10, 16, 6, 68, 124, 52);
+    fillCircle(ox, oy, 22, 14, 5, 82, 136, 58);
+    fillCircle(ox, oy, 16, 22, 4, 62, 112, 48);
   }
 
   // Resource nodes
@@ -203,6 +214,22 @@ export function generateAtlasPixels(): AtlasPixelData {
   drawBuilding("neanderthal_pit", [72, 104, 138], [108, 104, 102], false);
   drawBuilding("neanderthal_forge", [96, 106, 118], [84, 84, 92], true);
   drawBuilding("neanderthal_cairn", [112, 132, 152], [128, 128, 132], false);
+
+  // Flint Quarry / Camp extractors built directly on Flint outcrops
+  const drawQuarry = (key: string, accent: [number, number, number]) => {
+    const [ox, oy] = alloc(key);
+    // Underlying flint rock base
+    fillBox(ox, oy, 5, 16, 22, 12, 72, 76, 84);
+    fillBox(ox, oy, 9, 11, 14, 9, 118, 126, 140);
+    fillBox(ox, oy, 13, 13, 5, 5, 174, 188, 204);
+    // Timber/bone A-frame & banner canopy over the outcrop
+    fillBox(ox, oy, 4, 8, 3, 20, 122, 84, 46);
+    fillBox(ox, oy, 25, 8, 3, 20, 122, 84, 46);
+    fillBox(ox, oy, 3, 5, 26, 5, accent[0], accent[1], accent[2]);
+    fillBox(ox, oy, 6, 3, 20, 3, accent[0], accent[1], accent[2]);
+  };
+  drawQuarry("sapiens_quarry", [215, 118, 52]);
+  drawQuarry("neanderthal_quarry", [92, 138, 178]);
 
   return { width, height, rgba, regions };
 }

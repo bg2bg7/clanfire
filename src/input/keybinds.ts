@@ -73,6 +73,7 @@ export const DEFAULT_KEYBINDS: KeybindConfig = {
     barracks: "KeyB",
     forge: "KeyK",
     special: "KeyM",
+    quarry: "KeyQ",
   },
   camera: {
     panUp: "ArrowUp",

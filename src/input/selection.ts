@@ -124,6 +124,10 @@ export class SelectionManager {
     }
   }
 
+  getGroupIds(slot: number): EntityId[] {
+    return (this.groups.get(slot) ?? []).slice();
+  }
+
   selectGroup(slot: number, world: World): EntityId[] {
     const ids = (this.groups.get(slot) ?? []).filter(
       (id) => world.units.has(id) || world.buildings.has(id),

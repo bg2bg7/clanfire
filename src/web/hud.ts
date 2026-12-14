@@ -1,6 +1,7 @@
 import type { BuildRole, ResourceCost } from "../data/schema.ts";
 import type { InputController } from "../input/controller.ts";
-import { TICKS_PER_SECOND, type PlayerId, type SimCommand } from "../sim/types.ts";
+import type { SpriteAtlas } from "../render/atlas.ts";
+import { TICKS_PER_SECOND, type PlayerId, type SimCommand, type UnitEntity } from "../sim/types.ts";
 import type { World } from "../sim/world.ts";
 
 export interface HudActionButton {
@@ -31,10 +32,12 @@ export class WebHud {
   private readonly resTimber = document.getElementById("res-timber")!;
   private readonly resFlint = document.getElementById("res-flint")!;
   private readonly resSupply = document.getElementById("res-supply")!;
+  private readonly seasonBadge = document.getElementById("season-badge")!;
   private readonly factionBadge = document.getElementById("faction-badge")!;
   private readonly tickBadge = document.getElementById("tick-badge")!;
   private readonly selectionHeader = document.getElementById("selection-header")!;
   private readonly subgroupBar = document.getElementById("subgroup-bar")!;
+  private readonly unitIconTray = document.getElementById("unit-icon-tray")!;
   private readonly selectionDetails = document.getElementById("selection-details")!;
   private readonly commandTitle = document.getElementById("command-title")!;
   private readonly commandGrid = document.getElementById("command-grid")!;
@@ -42,7 +45,154 @@ export class WebHud {
   private readonly overlayTitle = document.getElementById("overlay-title")!;
   private readonly overlaySubtitle = document.getElementById("overlay-subtitle")!;
 
+  private readonly spriteUrlCache = new Map<string, string>();
   private lastCommandSignature = "";
+  private lastTraySignature = "";
+
+  constructor(private readonly atlas: SpriteAtlas) {}
+
+  private getSpriteDataUrl(spriteKey: string): string {
+    const cached = this.spriteUrlCache.get(spriteKey);
+    if (cached) return cached;
+    const region = this.atlas.getRegion(spriteKey);
+    if (!region) return "";
+    const c = document.createElement("canvas");
+    c.width = region.w;
+    c.height = region.h;
+    const ctx = c.getContext("2d");
+    if (!ctx) return "";
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      this.atlas.canvas,
+      region.x,
+      region.y,
+      region.w,
+      region.h,
+      0,
+      0,
+      region.w,
+      region.h,
+    );
+    const url = c.toDataURL("image/png");
+    this.spriteUrlCache.set(spriteKey, url);
+    return url;
+  }
+
+  private getAbilityReadiness(
+    world: World,
+    unit: UnitEntity,
+  ): { ratio: number; label: string } | null {
+    const def = world.getUnitDef(unit);
+    if (def.abilities.length === 0) return null;
+    const faction = world.getFactionForPlayer(unit.owner);
+    const abId = def.abilities[0]!;
+    const ab = faction.abilities[abId];
+    if (!ab) return null;
+    const rem = unit.abilityCooldowns[abId] ?? 0;
+    const ratio =
+      ab.cooldownTicks > 0 ? Math.max(0, Math.min(1, 1 - rem / ab.cooldownTicks)) : 1;
+    const label =
+      rem <= 0
+        ? `${ab.name}: Ready`
+        : `${ab.name}: ${(rem / TICKS_PER_SECOND).toFixed(1)}s`;
+    return { ratio, label };
+  }
+
+  private renderUnitIconTray(
+    world: World,
+    input: InputController,
+    selUnits: UnitEntity[],
+    activeSub: string | null,
+  ): void {
+    if (selUnits.length === 0) {
+      if (this.lastTraySignature !== "") {
+        this.lastTraySignature = "";
+        this.unitIconTray.innerHTML = "";
+        this.unitIconTray.classList.add("hidden");
+      }
+      return;
+    }
+
+    const parts: string[] = [];
+    for (const u of selUnits) {
+      const ab = this.getAbilityReadiness(world, u);
+      const abPct = ab ? Math.round(ab.ratio * 100) : -1;
+      parts.push(`${u.id}:${u.hp}/${u.maxHp}:${abPct}:${u.defId === activeSub ? 1 : 0}`);
+    }
+    const sig = parts.join("|");
+    if (sig === this.lastTraySignature) return;
+    this.lastTraySignature = sig;
+
+    this.unitIconTray.classList.remove("hidden");
+    this.unitIconTray.innerHTML = "";
+
+    for (const u of selUnits) {
+      const def = world.getUnitDef(u);
+      const stats = world.getEffectiveUnitStats(u);
+      const hpRatio = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
+      const hpPct = Math.round(hpRatio * 100);
+      const damaged = u.hp < u.maxHp;
+      const ab = this.getAbilityReadiness(world, u);
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `unit-icon-card${u.defId === activeSub ? " active-subgroup" : ""}${
+        damaged ? " damaged" : ""
+      }`;
+      card.title = `${def.name} · HP ${u.hp}/${u.maxHp} · DMG ${stats.damage} · ARM ${stats.armor}${
+        ab ? ` · ${ab.label}` : ""
+      } (Click to focus, Shift+Click to remove)`;
+
+      const imgWrap = document.createElement("div");
+      imgWrap.className = "unit-icon-img-wrap";
+
+      const img = document.createElement("img");
+      img.className = "unit-icon-img";
+      img.src = this.getSpriteDataUrl(def.spriteKey);
+      img.alt = def.name;
+      imgWrap.appendChild(img);
+
+      if (damaged) {
+        const tint = document.createElement("div");
+        tint.className = "unit-damage-tint";
+        const alpha = Math.min(0.55, (1 - hpRatio) * 0.65);
+        tint.style.background = `rgba(220, 48, 48, ${alpha.toFixed(2)})`;
+        imgWrap.appendChild(tint);
+      }
+      card.appendChild(imgWrap);
+
+      // Health / damage bar
+      const hpTrack = document.createElement("div");
+      hpTrack.className = "unit-bar-track";
+      const hpFill = document.createElement("div");
+      hpFill.className = `unit-hp-fill${hpRatio < 0.4 ? " low" : hpRatio < 0.7 ? " mid" : ""}`;
+      hpFill.style.width = `${hpPct}%`;
+      hpTrack.appendChild(hpFill);
+      card.appendChild(hpTrack);
+
+      // Ability readiness / energy bar (only for units with abilities)
+      if (ab) {
+        const abTrack = document.createElement("div");
+        abTrack.className = "unit-energy-track";
+        const abFill = document.createElement("div");
+        abFill.className = `unit-energy-fill${ab.ratio < 1 ? " charging" : ""}`;
+        abFill.style.width = `${Math.round(ab.ratio * 100)}%`;
+        abTrack.appendChild(abFill);
+        card.appendChild(abTrack);
+      }
+
+      card.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (ev.shiftKey) {
+          input.selection.toggle(u.id, world);
+        } else {
+          input.selection.set([u.id], world);
+        }
+      });
+
+      this.unitIconTray.appendChild(card);
+    }
+  }
 
   update(
     world: World,
@@ -60,6 +210,12 @@ export class WebHud {
     this.resFlint.textContent = String(player.resources.flint);
     this.resSupply.textContent = `${player.supplyUsed}/${player.supplyCap}`;
     this.factionBadge.textContent = faction.name;
+
+    const sState = world.getSeasonState();
+    const sm = sState.season.multipliers;
+    const remSec = Math.ceil(sState.ticksRemaining / TICKS_PER_SECOND);
+    this.seasonBadge.textContent = `${sState.season.name} (${remSec}s) · F${Math.round(sm.food / 10)}% T${Math.round(sm.timber / 10)}% Fl${Math.round(sm.flint / 10)}%`;
+    this.seasonBadge.style.color = sState.season.accentHex;
 
     const totalSec = Math.floor(world.tick / TICKS_PER_SECOND);
     const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
@@ -94,6 +250,8 @@ export class WebHud {
       this.subgroupBar.appendChild(pill);
     }
 
+    this.renderUnitIconTray(world, input, selUnits, activeSub);
+
     const buttons: HudActionButton[] = [];
 
     if (selUnits.length > 0) {
@@ -115,12 +273,12 @@ export class WebHud {
           u.carryingAmount > 0 ? ` · Carrying ${u.carryingAmount} ${u.carryingType}` : ""
         }`;
       } else {
-        this.selectionDetails.textContent = `Use Tab to cycle subgroups. Shift+command queues orders.`;
+        this.selectionDetails.textContent = `Click an icon to focus (Shift+Click removes). Tab cycles subgroups · Shift+Q/E queues orders.`;
       }
 
       if (hasWorker && input.buildPlacement.menuOpen) {
         this.commandTitle.textContent = "Build Structure (Esc to Cancel)";
-        const roles: BuildRole[] = ["townHall", "housing", "barracks", "forge", "special"];
+        const roles: BuildRole[] = ["townHall", "housing", "barracks", "forge", "special", "quarry"];
         for (const role of roles) {
           const bDef = Object.values(faction.buildings).find((d) => d.role === role);
           if (!bDef) continue;

@@ -3,7 +3,7 @@ import type { InputController } from "../input/controller.ts";
 import type { Camera } from "../render/camera.ts";
 import type { PlayerId, SimCommand } from "../sim/types.ts";
 import type { World } from "../sim/world.ts";
-import type { TutorialStateSnapshot } from "./tutorial.ts";
+import type { TutorialMode, TutorialStateSnapshot } from "./tutorial.ts";
 
 export interface RestartOptions {
   faction?: FactionId;
@@ -32,6 +32,12 @@ export interface ClanfireSnapshot {
     defeated: boolean;
   }>;
   selection: number[];
+  season: {
+    id: string;
+    name: string;
+    ticksRemaining: number;
+    multipliers: { food: number; timber: number; flint: number };
+  };
   tutorial: TutorialStateSnapshot;
 }
 
@@ -50,7 +56,8 @@ export interface ClanfireDebugApi {
   restart(opts?: RestartOptions): ClanfireSnapshot;
   issueCommand(cmd: SimCommand): void;
   centerCameraOnPlayer(playerId?: PlayerId): void;
-  startTutorial(): TutorialStateSnapshot;
+  startTutorial(mode?: TutorialMode): TutorialStateSnapshot;
+  startHotkeyTutorial(): TutorialStateSnapshot;
   skipTutorialStep(): TutorialStateSnapshot;
   exitTutorial(): void;
   getTutorialState(): TutorialStateSnapshot;

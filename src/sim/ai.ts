@@ -165,6 +165,30 @@ export class SkirmishAI {
       }
     }
 
+    // 3b. Build Flint Quarry on nearest un-quarried Flint outcrop
+    const quarryDef = findDefByRole("quarry");
+    const hasQuarry = myBuildings.some((b) => world.getBuildingDef(b).role === "quarry");
+    if (
+      quarryDef &&
+      !hasQuarry &&
+      world.canAfford(this.playerId, quarryDef.cost) &&
+      myWorkers.length > 0
+    ) {
+      const flint = this.findClosestResource(world, thCenter.x, thCenter.y, "flint");
+      if (flint && flint.quarryBuildingId === null && world.canPlaceBuildingDef(quarryDef, flint.tx, flint.ty)) {
+        cmds.push({
+          type: "build",
+          playerId: this.playerId,
+          unitIds: [myWorkers[0]!.id],
+          buildingDefId: quarryDef.id,
+          tx: flint.tx,
+          ty: flint.ty,
+          queue: false,
+        });
+        return cmds;
+      }
+    }
+
     // 4. Build Barracks & Forge
     const barracks = findBuildingByRole("barracks");
     const barracksDef = findDefByRole("barracks");
@@ -288,7 +312,7 @@ export class SkirmishAI {
     let best = null;
     let bestDist = Infinity;
     for (const r of world.resources.values()) {
-      if (r.resourceType !== type || r.amount <= 0) continue;
+      if (r.resourceType !== type) continue;
       const d = distSub(x, y, r.x, r.y);
       if (d < bestDist) {
         bestDist = d;

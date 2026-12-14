@@ -30,9 +30,13 @@ export class MinimapRenderer {
         let g = 104;
         let b = 52;
         if (t === "forest") {
-          r = 32;
-          g = 72;
-          b = 34;
+          r = 26;
+          g = 62;
+          b = 28;
+        } else if (t === "brush") {
+          r = 62;
+          g = 114;
+          b = 52;
         } else if (t === "water") {
           r = 38;
           g = 80;

@@ -11,7 +11,9 @@ import { GameMap } from "./map.ts";
 import { FogOfWar } from "./fog.ts";
 import { DeterministicRng } from "./rng.ts";
 import { findPath } from "./pathfinding.ts";
+import { getSeasonAtTick, type SeasonState } from "./seasons.ts";
 import {
+  FULL_EFFICIENCY_PERMILLE,
   HALF_TILE,
   MAX_SUPPLY_CAP,
   SUBTILES_PER_TILE,
@@ -242,6 +244,24 @@ export class World {
     return true;
   }
 
+  getSeasonState(): SeasonState {
+    return getSeasonAtTick(this.tick);
+  }
+
+  canPlaceBuildingDef(def: BuildingDef, tx: number, ty: number): boolean {
+    if (def.requiresResourceType) {
+      if (def.footprintW !== 1 || def.footprintH !== 1) return false;
+      if (!this.map.inBounds(tx, ty)) return false;
+      const i = this.map.idx(tx, ty);
+      if (this.map.buildingGrid[i]! !== 0) return false;
+      const resId = this.map.resourceGrid[i]!;
+      if (resId === 0) return false;
+      const node = this.resources.get(resId);
+      return !!node && node.resourceType === def.requiresResourceType && node.quarryBuildingId === null;
+    }
+    return this.map.canPlaceBuilding(tx, ty, def.footprintW, def.footprintH);
+  }
+
   spawnResourceNode(
     resourceType: "food" | "timber" | "flint",
     tx: number,
@@ -260,6 +280,8 @@ export class World {
       y: center.y,
       amount,
       maxAmount: amount,
+      efficiencyPermille: FULL_EFFICIENCY_PERMILLE,
+      quarryBuildingId: null,
     };
     this.resources.set(id, node);
     this.map.stampResource(id, tx, ty);
@@ -289,6 +311,7 @@ export class World {
       abilityCooldowns: {},
       carryingType: null,
       carryingAmount: 0,
+      carryingEffPermille: FULL_EFFICIENCY_PERMILLE,
       lastGatherTarget: null,
       warChantTicks: 0,
       ambushLungeTicks: 0,
@@ -334,9 +357,20 @@ export class World {
       rallyResourceId: null,
       rallyForestTile: null,
       attackCooldown: 0,
+      buildersThisTick: 0,
+      extraCostFoodAcc: 0,
+      extraCostTimberAcc: 0,
+      extraCostFlintAcc: 0,
     };
     this.buildings.set(id, building);
     this.map.stampBuilding(id, tx, ty, def.footprintW, def.footprintH);
+    if (def.requiresResourceType && this.map.inBounds(tx, ty)) {
+      const resId = this.map.resourceGrid[this.map.idx(tx, ty)]!;
+      const node = resId ? this.resources.get(resId) : undefined;
+      if (node && node.resourceType === def.requiresResourceType) {
+        node.quarryBuildingId = building.id;
+      }
+    }
     this.recomputeSupply();
     return building;
   }
@@ -350,6 +384,11 @@ export class World {
     const b = this.buildings.get(id);
     if (!b) return;
     this.map.clearBuilding(b.id, b.tx, b.ty, b.footprintW, b.footprintH);
+    for (const r of this.resources.values()) {
+      if (r.quarryBuildingId === b.id) {
+        r.quarryBuildingId = null;
+      }
+    }
     this.buildings.delete(id);
     this.recomputeSupply();
   }
@@ -534,7 +573,7 @@ export class World {
         const bDef = faction.buildings[cmd.buildingDefId];
         if (!bDef) break;
         if (!this.hasPrerequisites(cmd.playerId, bDef.prerequisites)) break;
-        if (!this.map.canPlaceBuilding(cmd.tx, cmd.ty, bDef.footprintW, bDef.footprintH)) {
+        if (!this.canPlaceBuildingDef(bDef, cmd.tx, cmd.ty)) {
           break;
         }
         const workers = cmd.unitIds
@@ -544,6 +583,35 @@ export class World {
         if (!this.spendResources(cmd.playerId, bDef.cost)) break;
         const b = this.spawnBuilding(cmd.playerId, cmd.buildingDefId, cmd.tx, cmd.ty, false);
         for (const w of workers) {
+          let resumeOrder: Order | undefined;
+          if (!cmd.queue) {
+            const cur = w.orders[0];
+            if (cur?.kind === "gather" || cur?.kind === "gatherForest") {
+              resumeOrder = { ...cur };
+            } else if (cur?.kind === "returnResource" && w.lastGatherTarget) {
+              resumeOrder =
+                w.lastGatherTarget.kind === "node"
+                  ? { kind: "gather", resourceId: w.lastGatherTarget.resourceId }
+                  : {
+                      kind: "gatherForest",
+                      tx: w.lastGatherTarget.tx,
+                      ty: w.lastGatherTarget.ty,
+                    };
+            } else if (
+              cur &&
+              (cur.kind === "move" ||
+                cur.kind === "attackMove" ||
+                cur.kind === "patrol" ||
+                cur.kind === "holdPosition" ||
+                cur.kind === "repair")
+            ) {
+              resumeOrder = { ...cur };
+            } else if (cur?.kind === "build" && cur.resumeOrder) {
+              resumeOrder = { ...cur.resumeOrder };
+            } else {
+              resumeOrder = { kind: "move", x: w.x, y: w.y };
+            }
+          }
           pushOrder(
             w,
             {
@@ -552,6 +620,7 @@ export class World {
               tx: cmd.tx,
               ty: cmd.ty,
               buildingId: b.id,
+              resumeOrder,
             },
             cmd.queue,
           );
@@ -792,6 +861,10 @@ export class World {
     }
 
     this.tick++;
+
+    for (const b of this.buildings.values()) {
+      b.buildersThisTick = 0;
+    }
 
     // Tick unit cooldowns, buffs, and orders
     for (const unit of Array.from(this.units.values())) {
