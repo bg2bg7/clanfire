@@ -1,0 +1,783 @@
+import { deriveTeamColorRamp, type RGB, type RGBA } from "./unitSprites.ts";
+
+export interface BuildingSpriteSpec {
+  key: string;
+  defaultTeamColor: RGB;
+  /** 32 rows x 32 columns of semantic palette tokens. */
+  grid: readonly string[];
+}
+
+/**
+ * Semantic palette tokens for 32x32 building sprites:
+ *   . = transparent
+ *   z = soft ground contact shadow
+ *   O = dark tinted pixel outline (#1c1614)
+ *   D = deep doorway / interior shadow
+ *   T / t / d = team color highlight / mid / shadow (palette-swappable!)
+ *   H / h / k = warm hide / thatch / tan wall light / mid / shadow
+ *   S / s / u = stone / rock light / mid / shadow
+ *   W / w = timber / wood light / dark
+ *   B / b = mammoth bone / ivory light / shadow
+ *   M / m = flint gleam / slate rock
+ *   X / x / v = obsidian gleam / blade / deep shadow
+ *   C / c = highland crystal glow / mid
+ *   F / f / r = fire core / orange / red-orange
+ *   E = painted cream / white feather accent
+ */
+function buildBuildingPalette(baseTeam: RGB): Record<string, RGBA> {
+  const team = deriveTeamColorRamp(baseTeam);
+  return {
+    z: [16, 20, 14, 115],
+    O: [28, 22, 20, 255],
+    D: [34, 24, 20, 255],
+    T: [team.light[0], team.light[1], team.light[2], 255],
+    t: [team.mid[0], team.mid[1], team.mid[2], 255],
+    d: [team.dark[0], team.dark[1], team.dark[2], 255],
+    H: [212, 174, 126, 255],
+    h: [172, 134, 88, 255],
+    k: [128, 94, 58, 255],
+    S: [168, 168, 172, 255],
+    s: [122, 122, 128, 255],
+    u: [82, 82, 90, 255],
+    W: [158, 112, 62, 255],
+    w: [104, 68, 34, 255],
+    B: [234, 224, 198, 255],
+    b: [182, 168, 138, 255],
+    M: [194, 208, 222, 255],
+    m: [112, 122, 136, 255],
+    X: [214, 192, 242, 255],
+    x: [94, 76, 122, 255],
+    v: [48, 38, 68, 255],
+    C: [148, 246, 194, 255],
+    c: [182, 128, 232, 255],
+    F: [255, 244, 156, 255],
+    f: [255, 162, 46, 255],
+    r: [222, 76, 36, 255],
+    E: [242, 234, 214, 255],
+  };
+}
+
+// ============================================================================
+// HOMO SAPIENS - THE PAINTED CLANS
+// Architecture: Timber-pole pavilions, conical hide tents, painted totems.
+// ============================================================================
+
+/** Sapiens Clan Hearth: grand timber-poled pavilion with crossed apex poles, painted roof & roaring hearth */
+const SAPIENS_HEARTH_GRID: readonly string[] = [
+  "...........OO......OO...........",
+  "............OWO..OWO............",
+  ".............OWOOWO.............",
+  "...........OOOTTTTTOO...........",
+  ".........OOTTTTTTttttOO.........",
+  ".......OOTTTETTTTTtEtttOO.......",
+  ".....OOTTTTTTTttttttttdddOO.....",
+  "....OTTTTTTTTTttttttttdddddO....",
+  "...OOTTTETTTTTtEttttttddEddOO...",
+  "..OTTTTTTTTTtttttdddddOdddddTO..",
+  "..OOWOOOOOOOOOOOOOOOOrfOOOOOOWO.",
+  "...OWOHHHHhhHHhhHHhhOfrOkkhkOWO.",
+  "...OWOHHhhHHhhHHhhHOFffOkhhkOWO.",
+  "...OWOHHhhOOOTttOOOrFFfOkhhkOWO.",
+  "...OWOHHhhOTETttEOOrrffOkhhkOWO.",
+  "...OWOHHhhOODDDDOOOkhhkOkhhkOWO.",
+  "...OWOHHhhODDDDDDOOkhhkOkhhkOWO.",
+  "...OWOHHhhODDDfDDOOkhhkOkhhkOWO.",
+  "...OWOHHhhODDfFDDOOkhhkOkhhkOWO.",
+  "...OWOHHhhODDfrDDOOkhhkOkhhkOWO.",
+  "...OWOHHHhODDDDDDOOkhhkOkhhkOWO.",
+  "..OOWOHHHhODDDDDDOOkhhkOkhhkOWOO",
+  "..OSSOSSSSODDDDDDOOSSSSOSSSSOSSO",
+  "..OsssSsssODDDDDDOOssssOssssOsSO",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Sapiens Hide Tent: conical teepee with crossed apex poles, painted clan band & entrance flap */
+const SAPIENS_TENT_GRID: readonly string[] = [
+  "................................",
+  "............OO....OO............",
+  ".............OWOOWO.............",
+  "..............OWWO..............",
+  ".............OOTTOO.............",
+  "............OTTTTttO............",
+  "...........OTTTTTtttO...........",
+  "..........OHHHHhHhhkkO..........",
+  ".........OHHHHHhHhhhkkO.........",
+  "........OTTTTETtTEttdddO........",
+  ".......OTTTTTTTttttttdddO.......",
+  "......OHHHHHHhhhHhhhhkkkkO......",
+  ".....OHHHHHHhhhhHhhhhhkkkkO.....",
+  ".....OHHHHHhhOOOOOhhhhkkkkO.....",
+  "....OHHHHHhhODDDDDOhhhhkkkkO....",
+  "....OHHHHhhhODDDDDOhhhhkkkkO....",
+  "...OHHHHhhhhODDDDDOhhhhhkkkkO...",
+  "...OTTTETtttODDDDDOttttddEddO...",
+  "...OHHHHhhhhODDDDDOhhhhhkkkkO...",
+  "..OHHHHhhhhhODDDDDOhhhhhhkkkkO..",
+  "..OHHHHhhhhhODDDDDOhhhhhhkkkkO..",
+  "..OWwHHhhhhhODDDDDOhhhhhhkkwWO..",
+  "..OwwOOOOOOOODDDDDOOOOOOOOOWwO..",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOO..",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Sapiens Hunter's Lodge: pitched timber-and-hide barracks with antler trophy & leaning spear rack */
+const SAPIENS_LODGE_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  ".......OO..............OO.......",
+  "......OOTOOOOOOOOOOOOOOTOO......",
+  ".....OTTTTTTTTtttttttttdddO.....",
+  "....OTTTTEttttTTTTttttddEddO....",
+  "...OTTTTTTTTTTtttttttttdddddO...",
+  "..OTTTTTTTTTTTtttttttttddddddO..",
+  "..OOWOOOOOOOOOOOOOOOOOOOOOOWOO..",
+  "...OWOHHHhOBO..OO..OBOkhhkOWO...",
+  "...OWOHHHhOOBOOBBOOBOOkhhkOWO...",
+  "...OWOHHHhhOOBBBBBBOOkhhhkOWO...",
+  "...OWOHHHhhOOTTTTttOOkhhhkOWOM..",
+  "...OWOHHHhhOODDDDDOOOkhhhkOWOmO.",
+  "...OWOHHHhhOODDDDDOOOkhhhkOWWO..",
+  "...OWOHHHhhOODDDDDOOOkhhhkOWO...",
+  "...OWOHHHhhOODDDDDOOOkhhhkOWO...",
+  "...OWOHHHhhOODDDDDOOOkhhhkOWO...",
+  "...OWOHHHhhOODDDDDOOOkhhhkOWO...",
+  "..OOWOHHHhhOODDDDDOOOkhhhkOWOO..",
+  "..OWwOHHHhhOODDDDDOOOkhhhkOwWO..",
+  "..OwwOOOOOOOODDDDDOOOOOOOOwwOO..",
+  "..OsssssssssODDDDDOssssssssssO..",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOO..",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Sapiens Knapping Pit: sunken stone-ringed flint workshop with shade awning & flint anvil */
+const SAPIENS_KNAPPING_PIT_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  "................................",
+  "....OOOOOOOOOOOOOOOOOOOOOO......",
+  "...OTTTTTTTTtttttttttttdddO.....",
+  "..OTTTTTTTTttttttttttttddddO....",
+  "..OOWOOOOOOOOOOOOOOOOOOOOWOO....",
+  "...OWO..................OWO.....",
+  "...OWO....OOOOO.........OWO.....",
+  "...OWO...OMMMMMO...OO...OWO.....",
+  "...OWO..OMMMmmmMO.OBBO..OWO.....",
+  "...OWO..OMmmmmmMO.OWO...OWO.....",
+  "..OOWO..OmmmmmmMO.OWO...OWOO....",
+  ".OSSSOOO.OOOOOOO..OO..OOOSSSO...",
+  ".OSsssSSOOOOOOOOOOOOOOSSsssSO...",
+  ".OsuuuSssSSsSMMsSsSSssSsuuuSO...",
+  ".OsuuuSSsSMmMmMMmSsSSSsuuuuSO...",
+  ".OSsssSSsSmmMMmmMsSSssSSsssSO...",
+  "..OsssSSsSSsMMsSSsSSssSSsssO....",
+  "..OsuuSSsssSSSSsssSSssSSuuSO....",
+  "...OsuuSSssssssssSSssSSuuSO.....",
+  "....OsuuSSSSSSSSSSSSSSuuSO......",
+  ".....OsuuuuuuuuuuuuuuuuSO.......",
+  "......OOOOOOOOOOOOOOOOOO........",
+  "....zzzzzzzzzzzzzzzzzzzzzz......",
+  "...zzzzzzzzzzzzzzzzzzzzzzzz.....",
+  "....zzzzzzzzzzzzzzzzzzzzzz......",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Sapiens Totem Mound: earthen ritual mound crowned with carved painted totem pole & twin braziers */
+const SAPIENS_TOTEM_MOUND_GRID: readonly string[] = [
+  ".............OOOOOO.............",
+  "............OTETttEO............",
+  "......OOOOO.OWOWOWWO.OOOOO......",
+  ".....OEETtEOOWWWwwwWOEtTEEO.....",
+  "......OOOOO.OWTttTwO.OOOOO......",
+  "............OWWwwwWO............",
+  "............OWEWwEWO............",
+  "............OWTttTwO............",
+  "............OWWwwwWO............",
+  "....OO......OWBbbBWO......OO....",
+  "...OrfO.....OWTttTwO.....OrfO...",
+  "..OrFFfO....OWWwwwWO....OrFFfO..",
+  "..OrrffO....OWWwwwWO....OrrffO..",
+  "...OOOO.....OWWwwwWO.....OOOO...",
+  "...OSSO....OOWWwwwWOO....OSSO...",
+  "...OsuO..OOHHHHHhhhhkOO..OsuO...",
+  "..OOHHHOOHHHHHHHhhhhhkkOOHHHOO..",
+  ".OHHHHHhHHhhhhhhHhhhhhkkHHHHhkO.",
+  ".OHHHhhhHHhOOTTTttOOhhhkkHHhkkO.",
+  ".OHHhhhhHHhOTTTttddOhhhkkHHkkkO.",
+  "OHHHhhhhHHhOkkHHkkkOhhhkkHHkkkkO",
+  "OHHhhhhhHHhOkkHHkkkOhhhkkHHkkkkO",
+  "OkkkkkkkkkkOkkkkkkkOkkkkkkkkkkkO",
+  "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Sapiens Flint Camp (Quarry): gleaming flint outcrop under timber A-frame derrick & painted canopy */
+const SAPIENS_QUARRY_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  ".....OOOOOOOOOOOOOOOOOOOOOO.....",
+  "....OTTTTTTTTtttttttttttdddO....",
+  "...OTTTTEttttttttttttttddEddO...",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOO..",
+  "...OWWO..................OWWO...",
+  "...OWwO......OOOOOO......OWwO...",
+  "...OWwO.....OMMMMMMO.....OWwO...",
+  "...OWwO....OMMMmmmMMO....OWwO...",
+  "...OWwO...OMMMmmmmmmMO...OWwO...",
+  "...OWwO..OMMMmmMMmmmmMO..OWwO...",
+  "...OWwO.OMMmmMMMMmmmmmMO.OWwO...",
+  "...OWwO.OMmmMMMMmmmmmMmO.OWwO...",
+  "...OWwOOMmmMMMmmmmmmmMmmOOWwO...",
+  "...OWwOOMmMMmmmmmmmmmmMmOOWwO...",
+  "...OWwOOMmmmmmmmmmmmmmMmOOWwO...",
+  "...OWwOOMmmmmmmmmmmmmmmmOOWwO...",
+  "...OWwO.OmmmmmSsssSmmmmO.OWwO...",
+  "...OWwO.OuuuuSsssssSuuuO.OWwO...",
+  "...OWwO..OuuuuuuuuuuuuO..OWwO...",
+  "..OOWwOO..OOOOOOOOOOOO..OOWwOO..",
+  "..OWwwWO................OWwwWO..",
+  "..OOOOOO................OOOOOO..",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+// ============================================================================
+// HOMO NEANDERTHALENSIS - THE RIDGE KIN
+// Architecture: Mammoth-bone rib domes, stacked glacial boulders, heavy forges.
+// ============================================================================
+
+/** Neanderthal Ridge Hearth: massive stone-and-mammoth-tusk fortress dome with central fire */
+const NEANDERTHAL_HEARTH_GRID: readonly string[] = [
+  "...........OOOOOOOOOO...........",
+  "........OOOTTTTTTttttOOO........",
+  "......OOTTTTTTTttttttttdOO......",
+  ".....OTTTTTBTTTTttBttttdddO.....",
+  "....OTTTTTbBTTTTttBbttttdddO....",
+  "...OBBTTTTbBTTTTttBbttttBBdO....",
+  "..OBbbOOOOOOBBTTBBOOOOOObbBO....",
+  "..OBbOSSSSssOBbbBOssSSSSObBO....",
+  ".OBbOSSSSsssSSSSssSSSssssObBO...",
+  ".OBOSSSssOOTTTTTttOOssSSSSOBO...",
+  ".OBOSSSssOTTTBttBttOssSSSSOBO...",
+  ".OBOSSSssOODDDDDDDOOssSSSSOBO...",
+  ".OBOSSSssODDDfrfDDDOssSSSSOBO...",
+  ".OBOSSSssODDfFFFfDDOssSSSSOBO...",
+  ".OBOSSSssODDrfffDDDOssSSSSOBO...",
+  ".OBOSSSssODDDDDDDDDOssSSSSOBO...",
+  ".OBOSSSssODDDDDDDDDOssSSSSOBO...",
+  ".OBOSSsssODDDDDDDDDOsssSSSOBO...",
+  ".OBOsuussODDDDDDDDDOssuuSSOBO...",
+  "..OOSsuusODDDDDDDDDOsuuSSSOO....",
+  "..OSSsuusODDDDDDDDDOsuuSSSuO....",
+  "..OsuuuusODDDDDDDDDOsuuuuuuO....",
+  "..OuuuuuuODDDDDDDDDOuuuuuuuO....",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOO....",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzz....",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzz...",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzz....",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Neanderthal Mammoth-Bone Lodge: domed ice-age ribcage dwelling with curved white tusks & hide walls */
+const NEANDERTHAL_LODGE_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  "..........OOOOOOOOOOOO..........",
+  "........OOBBTTTTTTTTBBOO........",
+  "......OOBbTTTTTTTttttBbOO.......",
+  ".....OBbTTTTTTTttttttttbBO......",
+  "....OBbTTTTBTTTTttBtttttbbO.....",
+  "...OBbTTTTbBTTTTttBbtttttbbO....",
+  "...OBOSSSSbBTTTTttBbSSSSSOBO....",
+  "..OBOSSSSSSbOOOOOObSSSSSSSOBO...",
+  "..OBOSSSSsBHHHHHHHHBssSSSSOBO...",
+  "..OBOSSSSsBHHhhHHhhBssSSSSOBO...",
+  "..OBOSSSSsBHhOOOOOhBssSSSSOBO...",
+  "..OBOSSSSsBHOODDDDOHssSSSSOBO...",
+  "..OBOSSSSsBHODDDDDOHssSSSSOBO...",
+  "..OBOSSSSsBHODDDDDOHssSSSSOBO...",
+  "..OBOSSSSsBHODDDDDOHssSSSSOBO...",
+  "..OBOSSSssBHODDDDDOHssSSSSOBO...",
+  "..OBOSSsssBHODDDDDOHsssSSSOBO...",
+  "..OBOsuussBHODDDDDOHssuuSSOBO...",
+  "..OOSsuuusBHODDDDDOHsuuuSSSOO...",
+  "..OsuuuuuuOOODDDDDOOuuuuuuuuO...",
+  "..OuuuuuuuuOODDDDDOOuuuuuuuuO...",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOO...",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzz...",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzz...",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Neanderthal Trial Pit: sunken boulder-ringed sparring arena with bone posts & clan banner */
+const NEANDERTHAL_PIT_GRID: readonly string[] = [
+  ".............OO.................",
+  ".............OBOOOOOO...........",
+  ".............OBTTTTttO..........",
+  ".............OBTTTttdO..........",
+  ".............OBOOOOOO...........",
+  ".............OBO................",
+  ".....OO......OBO......OO........",
+  "....OBBO.....OBO.....OBBO.......",
+  "...OBbBOOOOOOOOOOOOOOOBbBO......",
+  "..OSSSSSsssSSSSSSsssSSSSSSO.....",
+  ".OSssSSssSSsHhhhHssSSssSSssO....",
+  ".OSssSOOHHHhhhhhhHHHhhOOSssO....",
+  ".OSssSOHHhHhhhhhhHhhhhOOSssO....",
+  ".OSssSOHhhHHhhhhHHhhhhOOSssO....",
+  ".OSssSOHhhhhhWWwhhhhhhOOSssO....",
+  ".OSssSOHhhhhWWwwhhhhhhOOSssO....",
+  ".OSssSOHhhhhhkkhhhhhhhOOSssO....",
+  ".OSssSOOkkkkkkkkkkkkkkOOSssO....",
+  ".OsuuSSOOOOOOOOOOOOOOOOSSuuO....",
+  "..OsuuSSssssssssssssssSSuuO.....",
+  "...OsuuSSssssssssssssSSuuO......",
+  "....OsuuuSSSSSSSSSSSSuuuO.......",
+  ".....OuuuuuuuuuuuuuuuuuO........",
+  "......OOOOOOOOOOOOOOOOO.........",
+  "....zzzzzzzzzzzzzzzzzzzzz.......",
+  "...zzzzzzzzzzzzzzzzzzzzzzz......",
+  "....zzzzzzzzzzzzzzzzzzzzz.......",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Neanderthal Bone & Flint Forge: heavy stone furnace mound with chimney & glowing red-orange mouth */
+const NEANDERTHAL_FORGE_GRID: readonly string[] = [
+  "...........OOOOOO...............",
+  "..........OSSSSssO..............",
+  "..........OSsuussO..............",
+  ".........OOSsuussOO.............",
+  ".......OOTTTTTTttttOO...........",
+  ".....OOTTTTTTTTttttttOO.........",
+  "....OTTTTTTTTttttttttddO........",
+  "...OSSSSSSSSSssssssssuuuO.......",
+  "..OSSSSsssSSSSssssssuuuuuO......",
+  "..OSSSsssSSOOOOOOssssuuuuO......",
+  ".OSSSsssSSODrrrrDOssssuuuuO.....",
+  ".OSSSsssSODrffffrDOsssuuuuO.....",
+  ".OSSSsssSODrfFFfrDOsssuuuuO.....",
+  ".OSSSsssSODrfFFfrDOsssuuuuO.....",
+  ".OSSSsssSODrffffrDOsssuuuuO.....",
+  ".OSSSsssSODrrrrrrDOsssuuuuO.....",
+  ".OSSSsssSOOrrrrrrOOsssuuuuO.....",
+  ".OSSSsssSSOOOOOOOOsssuuuuuO.....",
+  ".OSSssssssSSssssSSsssuuuuuO.OOO.",
+  ".OsuuuuuusSSssssSSsssuuuuuOOMmMO",
+  ".OsuuuuuuuSSssssSSsssuuuuuOOmumO",
+  "..OuuuuuuuSSssssSSsssuuuuO..OuuO",
+  "..OuuuuuuuuuuuuuuuuuuuuuuO..OOOO",
+  "..OOOOOOOOOOOOOOOOOOOOOOOO......",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzz....",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzz...",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzz....",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Neanderthal Cairn Watchtower: tall tapered stacked-boulder tower with bone platform & banner */
+const NEANDERTHAL_CAIRN_GRID: readonly string[] = [
+  "..............OO................",
+  "..............OBOOOOOO..........",
+  "..............OBTTTTttO.........",
+  "..............OBTTTtddO.........",
+  "..............OBOOOOOO..........",
+  ".........OOOOOOBOOOOO...........",
+  "........OWWWWWwWWWWwwO..........",
+  "........OBbTTTTTTTTbBO..........",
+  ".........OSSSSSSSSssO...........",
+  ".........OSSSssSSSssO...........",
+  ".........OSSSssSSsuuO...........",
+  "........OSSSSssSSSsuuO..........",
+  "........OSSSsssSSssuuO..........",
+  "........OSSSssSSSssuuO..........",
+  ".......OSSSSssSSSssuuuO.........",
+  ".......OSSSsssSSsssuuuO.........",
+  ".......OSSSssOOOOssuuuO.........",
+  "......OSSSSssODDOssuuuuO........",
+  "......OSSSsssODDOssuuuuO........",
+  "......OSSSsssODDOssuuuuO........",
+  ".....OSSSSsssODDOssuuuuuO.......",
+  ".....OsuuusssODDOssuuuuuO.......",
+  ".....OuuuuuuuODDOuuuuuuuO.......",
+  ".....OOOOOOOOOOOOOOOOOOOO.......",
+  "....zzzzzzzzzzzzzzzzzzzzzz......",
+  "...zzzzzzzzzzzzzzzzzzzzzzzz.....",
+  "....zzzzzzzzzzzzzzzzzzzzzz......",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Neanderthal Ridge Quarry: boulder-braced flint excavation with mammoth-bone gantry & glacier banner */
+const NEANDERTHAL_QUARRY_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  ".....OOOOOOOOOOOOOOOOOOOOOO.....",
+  "....OBBTTTTTTTttttttttttBBO.....",
+  "...OBbTTTTTTTTtttttttttttbBO....",
+  "..OOBOOOOOOOOOOOOOOOOOOOOOBOO...",
+  "...OBbO..................OBbO...",
+  "...OBbO......OOOOOO......OBbO...",
+  "...OBbO.....OMMMMMMO.....OBbO...",
+  "...OBbO....OMMMmmmMMO....OBbO...",
+  "...OBbO...OMMMmmmmmmMO...OBbO...",
+  "...OBbO..OMMMmmMMmmmmMO..OBbO...",
+  "...OBbO.OMMmmMMMMmmmmmMO.OBbO...",
+  "...OBbO.OMmmMMMMmmmmmMmO.OBbO...",
+  "...OBbOOMmmMMMmmmmmmmMmmOOBbO...",
+  "...OBbOOMmMMmmmmmmmmmmMmOOBbO...",
+  "...OBbOOMmmmmmmmmmmmmmMmOOBbO...",
+  "...OBbO.OmmmmmmmmmmmmmmO.OBbO...",
+  "..OOBbO.OSSSSssssssSSSSO.OBbOO..",
+  "..OSSSssOsuuussssssuuuSOssSSSO..",
+  "..OsuuuSOuuuuuuuuuuuuuuOSuuuSO..",
+  "..OuuuuuOOOOOOOOOOOOOOOOuuuuuO..",
+  "..OuuuuuuuuuuuuuuuuuuuuuuuuuuO..",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOO..",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+// ============================================================================
+// DENISOVANS - THE HIGHLAND CRAFTERS
+// Architecture: Stepped stone terraces, domed yurts, obsidian halls & crystal spires.
+// ============================================================================
+
+/** Denisovan Highland Hearth: grand stepped stone & domed pavilion with bone finial & roaring fire */
+const DENISOVAN_HEARTH_GRID: readonly string[] = [
+  "..............OOOO..............",
+  ".............OBBBbO.............",
+  "...........OOTTTTTtOO...........",
+  "........OOOTTTTTTttttOOO........",
+  "......OOTTTTTTTttttttdddOO......",
+  ".....OTTTTTTTTttttttttddddO.....",
+  "....OTTTTTBTTTTttBttttdddddO....",
+  "...OTTTTTTbBTTTTbBttttddddddO...",
+  "..OOBBBBBBBBBBBBBBBBBBBBBBBBOO..",
+  "...OHHHHHhhOOTTTTttOOhhHHHHHO...",
+  "...OHHHHHhhOTTTttddOOhhHHHHHO...",
+  "...OHHHHhhhOODDDDDDOOhhHHHHHO...",
+  "...OHHHHhhhODDDfrDDDOhhHHHHHO...",
+  "...OHHHHhhhODDfFFfDDOhhHHHHHO...",
+  "...OHHHHhhhODDrffrDDOhhHHHHHO...",
+  "...OHHHHhhhODDDDDDDDOhhHHHHHO...",
+  "..OOBBBBBBBODDDDDDDDOBBBBBBBOO..",
+  "..OSSSSssssODDDDDDDDOssssSSSSO..",
+  "..OSSSsssssODDDDDDDDOsssssSSSO..",
+  "..OsuuussssODDDDDDDDOssssuuuSO..",
+  ".OOSsuuusssODDDDDDDDOsssuuuSSOO.",
+  ".OsuuuuuuusODDDDDDDDOsuuuuuuuuO.",
+  ".OuuuuuuuuuODDDDDDDDOuuuuuuuuuO.",
+  ".OOOOOOOOOOOOOOOOOOOOOOOOOOOOOO.",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Denisovan Highland Shelter (Yurt): rounded domed yurt with bone smoke-ring crown & lattice wall */
+const DENISOVAN_YURT_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  "............OOOOOOOO............",
+  "...........OBBBBBbbBO...........",
+  "........OOOTTTTTTttttOOO........",
+  "......OOTTTTTTTttttttttdOO......",
+  ".....OTTTTTTTTTttttttttdddO.....",
+  "....OTTTTTTTTTTttttttttddddO....",
+  "...OTTTTTTTTTTTttttttttdddddO...",
+  "..OOBBBBBBBBBBBBBBBBBBBBBBBBOO..",
+  "..OHHhBHHhBHHhBHHhBHHhBHHhBHHHO.",
+  "..OHHhBHHhBHHhBHHhBHHhBHHhBHHHO.",
+  "..OHHhBHHhBOOOOOOOOOOBHHhBHHhHO.",
+  "..OHHhBHHhBODDDDDDDDDOBHHhBHHhO.",
+  "..OHHhBHHhBODDDDDDDDDOBHHhBHHhO.",
+  "..OHHhBHHhBODDDDDDDDDOBHHhBHHhO.",
+  "..OHHhBHHhBODDDDDDDDDOBHHhBHHhO.",
+  "..OHHhBHHhBODDDDDDDDDOBHHhBHHhO.",
+  "..OHHhBHHhBODDDDDDDDDOBHHhBHHhO.",
+  "..OkkkBkkkBODDDDDDDDDOBkkkBkkkO.",
+  "..OSSSSsssBODDDDDDDDDOBsssSSSSO.",
+  "..OsuuusssOODDDDDDDDDOOsssuuuSO.",
+  "..OuuuuuuuuODDDDDDDDDOuuuuuuuuO.",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOOO.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Denisovan Obsidian Hall: stepped highland stone armory with obsidian blade crest & banners */
+const DENISOVAN_HALL_GRID: readonly string[] = [
+  ".............OO..OO.............",
+  "............OXxOOxXO............",
+  "...........OXxvOOvxXO...........",
+  ".......OOOOOXXvOOvXXOOOOO.......",
+  "......OTTTTTTTttttttttdddO......",
+  ".....OTTTTTTTTttttttttddddO.....",
+  "....OTTTTTTTTTttttttttdddddO....",
+  "...OOBBBBBBBBBBBBBBBBBBBBBBOO...",
+  "...OSSSSssssOXXvvXXOssssSSSSO...",
+  "...OSSSsssssOxxvvxxOsssssSSSO...",
+  "...OSSSssTTsOOBBBBOOsttssSSSO...",
+  "...OSSSssTTsOODDDDOOsttssSSSO...",
+  "...OSSSssddsODDDDDDOsddssSSSO...",
+  "...OSSSssddsODDDDDDOsddssSSSO...",
+  "..OOSSSssddsODDDDDDOsddssSSSOO..",
+  "..OSSSSsssssODDDDDDOsssssSSSSO..",
+  "..OSSSssssssODDDDDDOssssssSSSO..",
+  "..OSSSssssssODDDDDDOssssssSSSO..",
+  "..OsuuusssssODDDDDDOsssssuuuSO..",
+  ".OOSsuuussssODDDDDDOssssuuuSSOO.",
+  ".OsuuuuuusssODDDDDDOsssuuuuuuuO.",
+  ".OuuuuuuuuusODDDDDDOsuuuuuuuuuO.",
+  ".OuuuuuuuuuuODDDDDDOuuuuuuuuuuO.",
+  ".OOOOOOOOOOOOOOOOOOOOOOOOOOOOOO.",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Denisovan Bone Workshop: highland craft atelier with glowing crystal brazier & bone frame */
+const DENISOVAN_WORKSHOP_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  "......OOOOOOOOOOOOOOOOOOOO......",
+  ".....OTTTTTTTTttttttttttddO.....",
+  "....OTTTTTTTTTttttttttttdddO....",
+  "...OOBBBBBBBBBBBBBBBBBBBBBBOO...",
+  "...OBO....................OBO...",
+  "...OBO....OOOO....OOOO....OBO...",
+  "...OBO...OcCCcO..OBBBbO...OBO...",
+  "...OBO..OcCCCCcO.OBbbBO...OBO...",
+  "...OBO...OcCCcO..OBBBbO...OBO...",
+  "...OBO....OOOO...OBbbBO...OBO...",
+  "...OBO...OxxxxO..OOOOOO...OBO...",
+  "..OOBO..OxxvvxxO..OSSO....OBOO..",
+  "..OSSSSssOvvvvOsssSSSSssssSSSSO.",
+  "..OSSSsssOOOOOOssssSSssssssSSSO.",
+  "..OSSSssssssOODDDDOOsssssssSSSO.",
+  "..OSSSssssssODDDDDDOsssssssSSSO.",
+  "..OSSSssssssODDDDDDOsssssssSSSO.",
+  "..OsuuusssssODDDDDDOsssssuuuuSO.",
+  "..OsuuuuusssODDDDDDOsssuuuuuuSO.",
+  "..OuuuuuuuucODDDDDDOcuuuuuuuuuO.",
+  "..OuuuuuuuuuODDDDDDOuuuuuuuuuuO.",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOOO.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Denisovan Obsidian Spire: stepped highland watchtower crowned with obsidian prongs & glowing crystal */
+const DENISOVAN_SPIRE_GRID: readonly string[] = [
+  "...........OO......OO...........",
+  "..........OXxO.OO.OxXO..........",
+  "..........OXxOcCCcOxXO..........",
+  "...........OXcCCCCcXO...........",
+  "...........OXxcCCcxXO...........",
+  "............OxxvvxxO............",
+  "...........OxxvvvvxxO...........",
+  "...........OxvvvvvvxO...........",
+  "..........OOBBBBBBBBOO..........",
+  "..........OTTTTTTttttO..........",
+  "..........OTTTTTttdddO..........",
+  ".........OOTTTTtttdddOO.........",
+  ".........OxxvvvvvvvvxxO.........",
+  ".........OxvvvvvvvvvvxO.........",
+  "........OOBBBBBBBBBBBBOO........",
+  "........OTTTTTTTTtttdddO........",
+  "........OTTTTTTTttttdddO........",
+  ".......OOTTTTTTTttttdddOO.......",
+  ".......OSSSSsssssssuuuuSO.......",
+  "......OSSSSsssOODDOsuuuuSO......",
+  "......OSSSssssODDDDOsuuuuO......",
+  ".....OsuuussssODDDDOsuuuuuO.....",
+  ".....OuuuuuuuuODDDDOuuuuuuO.....",
+  ".....OOOOOOOOOOOOOOOOOOOOOO.....",
+  "....zzzzzzzzzzzzzzzzzzzzzzzz....",
+  "...zzzzzzzzzzzzzzzzzzzzzzzzzz...",
+  "....zzzzzzzzzzzzzzzzzzzzzzzz....",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+/** Denisovan Highland Quarry: stepped stone-and-bone mining frame over flint vein with amethyst canopy */
+const DENISOVAN_QUARRY_GRID: readonly string[] = [
+  "................................",
+  "................................",
+  ".....OOOOOOOOOOOOOOOOOOOOOO.....",
+  "....OTTTTTTTTtttttttttttdddO....",
+  "...OBBTTTTTTTtttttttttttddBBO...",
+  "..OOBOOOOOOOOOOOOOOOOOOOOOBOO...",
+  "...OBbO..................OBbO...",
+  "...OBbO......OOOOOO......OBbO...",
+  "...OBbO.....OMMMMMMO.....OBbO...",
+  "...OBbO....OMMMmmmMMO....OBbO...",
+  "...OBbO...OMMMmmmmmmMO...OBbO...",
+  "...OBbO..OMMMmmMMmmmmMO..OBbO...",
+  "...OBbO.OMMmmMMMMmmmmmMO.OBbO...",
+  "...OBbO.OMmmMMMMmmmmmMmO.OBbO...",
+  "...OBbOOMmmMMMmmmmmmmMmmOOBbO...",
+  "...OBbOOMmMMmmmmmmmmmmMmOOBbO...",
+  "...OBbOOMmmmmmmmmmmmmmMmOOBbO...",
+  "...OBbO.OmmmmmmmmmmmmmmO.OBbO...",
+  "..OOBbO.OSSSSssssssSSSSO.OBbOO..",
+  "..OSSSssOsuuussssssuuuSOssSSSO..",
+  "..OsuuuSOuuuuuuuuuuuuuuOSuuuSO..",
+  "..OuuuuuOOOOOOOOOOOOOOOOuuuuuO..",
+  "..OuuuuuuuuuuuuuuuuuuuuuuuuuuO..",
+  "..OOOOOOOOOOOOOOOOOOOOOOOOOOOO..",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  ".zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.",
+  "..zzzzzzzzzzzzzzzzzzzzzzzzzzzz..",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+  "................................",
+];
+
+export const BUILDING_SPRITES: readonly BuildingSpriteSpec[] = [
+  // Homo Sapiens (warm ochre)
+  { key: "sapiens_hearth", defaultTeamColor: [196, 104, 46], grid: SAPIENS_HEARTH_GRID },
+  { key: "sapiens_tent", defaultTeamColor: [214, 134, 66], grid: SAPIENS_TENT_GRID },
+  { key: "sapiens_lodge", defaultTeamColor: [176, 92, 44], grid: SAPIENS_LODGE_GRID },
+  { key: "sapiens_knapping_pit", defaultTeamColor: [188, 112, 54], grid: SAPIENS_KNAPPING_PIT_GRID },
+  { key: "sapiens_totem_mound", defaultTeamColor: [198, 86, 52], grid: SAPIENS_TOTEM_MOUND_GRID },
+  { key: "sapiens_quarry", defaultTeamColor: [215, 118, 52], grid: SAPIENS_QUARRY_GRID },
+
+  // Neanderthals (glacier slate blue)
+  { key: "neanderthal_hearth", defaultTeamColor: [82, 118, 154], grid: NEANDERTHAL_HEARTH_GRID },
+  { key: "neanderthal_lodge", defaultTeamColor: [104, 136, 166], grid: NEANDERTHAL_LODGE_GRID },
+  { key: "neanderthal_pit", defaultTeamColor: [72, 104, 138], grid: NEANDERTHAL_PIT_GRID },
+  { key: "neanderthal_forge", defaultTeamColor: [92, 122, 152], grid: NEANDERTHAL_FORGE_GRID },
+  { key: "neanderthal_cairn", defaultTeamColor: [112, 142, 174], grid: NEANDERTHAL_CAIRN_GRID },
+  { key: "neanderthal_quarry", defaultTeamColor: [92, 138, 178], grid: NEANDERTHAL_QUARRY_GRID },
+
+  // Denisovans (highland amethyst)
+  { key: "denisovan_hearth", defaultTeamColor: [148, 104, 174], grid: DENISOVAN_HEARTH_GRID },
+  { key: "denisovan_yurt", defaultTeamColor: [166, 126, 188], grid: DENISOVAN_YURT_GRID },
+  { key: "denisovan_hall", defaultTeamColor: [124, 86, 154], grid: DENISOVAN_HALL_GRID },
+  { key: "denisovan_workshop", defaultTeamColor: [136, 96, 166], grid: DENISOVAN_WORKSHOP_GRID },
+  { key: "denisovan_spire", defaultTeamColor: [148, 108, 172], grid: DENISOVAN_SPIRE_GRID },
+  { key: "denisovan_quarry", defaultTeamColor: [148, 108, 172], grid: DENISOVAN_QUARRY_GRID },
+];
+
+/**
+ * Renders a 32x32 semantic palette building grid into an RGBA atlas buffer at (ox, oy).
+ * Supports optional teamColorOverride for mirror matches and campaign player colors.
+ */
+export function paintBuildingSprite(
+  rgba: Uint8ClampedArray,
+  atlasWidth: number,
+  atlasHeight: number,
+  ox: number,
+  oy: number,
+  spec: BuildingSpriteSpec,
+  teamColorOverride?: RGB,
+): void {
+  const palette = buildBuildingPalette(teamColorOverride ?? spec.defaultTeamColor);
+  const rows = spec.grid.length;
+
+  for (let y = 0; y < rows; y++) {
+    const row = spec.grid[y]!;
+    const py = oy + y;
+    if (py < 0 || py >= atlasHeight) continue;
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x]!;
+      if (ch === ".") continue;
+      const color = palette[ch];
+      if (!color) continue;
+      const px = ox + x;
+      if (px < 0 || px >= atlasWidth) continue;
+      const idx = (py * atlasWidth + px) * 4;
+      rgba[idx] = color[0];
+      rgba[idx + 1] = color[1];
+      rgba[idx + 2] = color[2];
+      rgba[idx + 3] = color[3];
+    }
+  }
+}

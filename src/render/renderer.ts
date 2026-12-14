@@ -1,9 +1,28 @@
 import type { World } from "../sim/world.ts";
 import type { InputController } from "../input/controller.ts";
 import { FOG_EXPLORED, FOG_UNEXPLORED, FOG_VISIBLE } from "../sim/fog.ts";
-import { subToTile, type PlayerId } from "../sim/types.ts";
+import {
+  subToTile,
+  type BuildingEntity,
+  type PlayerId,
+  type UnitEntity,
+} from "../sim/types.ts";
 import { Camera, TILE_PX } from "./camera.ts";
 import type { SpriteAtlas } from "./atlas.ts";
+import {
+  unitFrameSpriteKey,
+  type RGB,
+  type UnitAnimFrame,
+} from "./unitSprites.ts";
+
+/** High-contrast fallback team colors used when multiple players share a faction. */
+const MIRROR_TEAM_COLORS: readonly RGB[] = [
+  [214, 64, 72],   // Crimson
+  [68, 178, 112],  // Emerald
+  [226, 184, 52],  // Sun Gold
+  [64, 176, 196],  // Glacier Teal
+  [208, 98, 168],  // Highland Rose
+];
 
 export interface WorldRenderOptions {
   revealAllFog: boolean;
@@ -14,6 +33,24 @@ export class WorldRenderer {
 
   constructor(atlas: SpriteAtlas) {
     this.atlas = atlas;
+  }
+
+  /**
+   * Resolves a per-player team-color override when multiple players share the
+   * same faction (mirror matches). Returns undefined when the player can keep
+   * their faction's signature default color.
+   */
+  private resolvePlayerTeamColor(world: World, playerId: PlayerId): RGB | undefined {
+    const player = world.players.get(playerId);
+    if (!player) return undefined;
+    let sameFactionRank = 0;
+    for (const other of world.players.values()) {
+      if (other.faction === player.faction && other.id < player.id) {
+        sameFactionRank++;
+      }
+    }
+    if (sameFactionRank === 0) return undefined;
+    return MIRROR_TEAM_COLORS[(sameFactionRank - 1) % MIRROR_TEAM_COLORS.length];
   }
 
   render(
@@ -114,9 +151,12 @@ export class WorldRenderer {
       const def = world.getBuildingDef(b);
       const region = this.atlas.getRegion(def.spriteKey);
       if (region) {
+        const buildingCanvas = this.atlas.getCanvasForColor(
+          this.resolvePlayerTeamColor(world, b.owner),
+        );
         if (!b.complete) ctx.globalAlpha = 0.65;
         ctx.drawImage(
-          this.atlas.canvas,
+          buildingCanvas,
           region.x,
           region.y,
           region.w,
@@ -127,6 +167,11 @@ export class WorldRenderer {
           hPx,
         );
         ctx.globalAlpha = 1;
+      }
+
+      // Brood War-style animated production / research visual indicators
+      if (b.complete && b.queue.length > 0) {
+        this.drawBuildingActivityIndicator(ctx, world, b, sx, sy, wPx, hPx);
       }
 
       if (input.selection.has(b.id)) {
@@ -227,19 +272,46 @@ export class WorldRenderer {
       }
 
       const def = world.getUnitDef(u);
-      const region = this.atlas.getRegion(def.spriteKey);
+      const animFrame = this.resolveUnitAnimFrame(world, u);
+      const region =
+        this.atlas.getRegion(unitFrameSpriteKey(def.spriteKey, animFrame)) ??
+        this.atlas.getRegion(def.spriteKey);
       if (region) {
-        ctx.drawImage(
-          this.atlas.canvas,
-          region.x,
-          region.y,
-          region.w,
-          region.h,
-          Math.floor(pos.x - 16),
-          Math.floor(pos.y - 16),
-          TILE_PX,
-          TILE_PX,
+        const unitCanvas = this.atlas.getCanvasForColor(
+          this.resolvePlayerTeamColor(world, u.owner),
         );
+        const dx = Math.floor(pos.x - 16);
+        const dy = Math.floor(pos.y - 16);
+        const facingLeft = u.facing === 3 || u.facing === 4 || u.facing === 5;
+        if (facingLeft) {
+          ctx.save();
+          ctx.translate(dx + TILE_PX, dy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(
+            unitCanvas,
+            region.x,
+            region.y,
+            region.w,
+            region.h,
+            0,
+            0,
+            TILE_PX,
+            TILE_PX,
+          );
+          ctx.restore();
+        } else {
+          ctx.drawImage(
+            unitCanvas,
+            region.x,
+            region.y,
+            region.w,
+            region.h,
+            dx,
+            dy,
+            TILE_PX,
+            TILE_PX,
+          );
+        }
       }
 
       // Carrying resource pip
@@ -365,6 +437,183 @@ export class WorldRenderer {
       ctx.moveTo(cx, cy + 3);
       ctx.lineTo(cx, cy + 8);
       ctx.stroke();
+    }
+  }
+
+  /**
+   * Picks the current pre-baked animation frame for a unit based on combat
+   * cooldown, worker task state, and movement pathing (zero simulation impact).
+   */
+  private resolveUnitAnimFrame(world: World, u: UnitEntity): UnitAnimFrame {
+    const def = world.getUnitDef(u);
+    const activeOrder = u.orders[0];
+
+    // 1. Attack swing / cast recoil window right after striking
+    if (u.attackCooldown > 0) {
+      const stats = world.getUnitEffectiveStats(u);
+      if (u.attackCooldown >= Math.max(1, stats.attackCooldownTicks - 5)) {
+        return "act";
+      }
+    }
+
+    // 2. Active gathering / building / repairing rhythm when stationary at target
+    if (
+      u.path.length === 0 &&
+      activeOrder &&
+      (activeOrder.kind === "gather" ||
+        activeOrder.kind === "build" ||
+        activeOrder.kind === "repair")
+    ) {
+      const workPhase = Math.floor((world.tick + u.id * 5) / 5) % 4;
+      return workPhase === 1 ? "act" : workPhase === 2 ? "w1" : "idle";
+    }
+
+    // 3. Walking / marching 4-step cycle (idle -> w1 -> idle -> w2)
+    const isMoving =
+      u.path.length > 0 ||
+      (activeOrder !== undefined &&
+        (activeOrder.kind === "move" ||
+          activeOrder.kind === "attackMove" ||
+          activeOrder.kind === "patrol" ||
+          activeOrder.kind === "returnCargo"));
+    if (isMoving) {
+      const walkStep = Math.floor((world.tick + u.id * 3) / 4) % 4;
+      if (walkStep === 1) return "w1";
+      if (walkStep === 3) return "w2";
+      return "idle";
+    }
+
+    // 4. Subtle flame/crystal shimmer for idle specialists (Fire Bearer, Bone Mystic)
+    if (def.spriteKey === "sapiens_fire_bearer" || def.spriteKey === "denisovan_bone_mystic") {
+      return Math.floor((world.tick + u.id * 7) / 10) % 2 === 1 ? "w2" : "idle";
+    }
+
+    return "idle";
+  }
+
+  /**
+   * Renders Brood War-inspired visual activity cues on buildings that are
+   * currently training a unit (warm hearth glow, rising embers, amber bar) or
+   * researching a tech (cool cyan/emerald orbiting rune sparks & cyan bar).
+   */
+  private drawBuildingActivityIndicator(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    b: BuildingEntity,
+    sx: number,
+    sy: number,
+    wPx: number,
+    hPx: number,
+  ): void {
+    const active = b.queue[0];
+    if (!active) return;
+
+    const tick = world.tick;
+    const cx = sx + wPx / 2;
+    const cy = sy + hPx / 2;
+    const progRatio = Math.max(
+      0,
+      Math.min(1, 1 - active.remainingTicks / Math.max(1, active.totalTicks)),
+    );
+
+    if (active.kind === "unit") {
+      // Check if held at 1 tick due to supply cap
+      const player = world.players.get(b.owner);
+      const unitDef = world.getUnitDef({ owner: b.owner, defId: active.defId });
+      const supplyBlocked =
+        active.remainingTicks <= 1 &&
+        player !== undefined &&
+        player.supplyUsed + unitDef.supply > player.supplyCap;
+
+      // 1. Warm flickering hearth/doorway work glow
+      const pulse = 0.22 + 0.14 * Math.sin((tick + b.id * 5) * 0.35);
+      ctx.fillStyle = supplyBlocked
+        ? `rgba(235, 76, 54, ${pulse.toFixed(2)})`
+        : `rgba(255, 168, 48, ${pulse.toFixed(2)})`;
+      ctx.fillRect(
+        Math.floor(cx - wPx * 0.16),
+        Math.floor(sy + hPx * 0.44),
+        Math.floor(wPx * 0.32),
+        Math.floor(hPx * 0.34),
+      );
+
+      // 2. Rising pixel embers / workshop sparks drifting up from roof
+      for (let i = 0; i < 3; i++) {
+        const life = (tick + b.id * 7 + i * 9) % 27;
+        const frac = life / 27;
+        const ex = Math.floor(
+          cx + Math.sin(life * 0.32 + i * 2.1) * (wPx * 0.14) + (i - 1) * 5,
+        );
+        const ey = Math.floor(sy + hPx * 0.22 - frac * 14);
+        const alpha = (1 - frac) * 0.92;
+        ctx.fillStyle =
+          i === 0
+            ? `rgba(255, 238, 140, ${alpha.toFixed(2)})`
+            : `rgba(255, 146, 42, ${alpha.toFixed(2)})`;
+        ctx.fillRect(ex, ey, 2, 2);
+      }
+
+      // 3. Compact warm-amber production progress bar + queue pips
+      ctx.fillStyle = "rgba(18, 18, 22, 0.85)";
+      ctx.fillRect(sx + 4, sy + hPx + 2, wPx - 8, 3);
+      ctx.fillStyle = supplyBlocked ? "#e85044" : "#f4b842";
+      ctx.fillRect(sx + 4, sy + hPx + 2, Math.max(2, (wPx - 8) * progRatio), 3);
+
+      // Queue depth pips (up to 5 tiny squares)
+      const qCount = Math.min(5, b.queue.length);
+      for (let i = 0; i < qCount; i++) {
+        ctx.fillStyle = i === 0 ? "#ffe078" : "#c89038";
+        ctx.fillRect(sx + 5 + i * 5, sy + hPx - 5, 3, 3);
+      }
+
+      // Supply-blocked pulsing warning badge
+      if (supplyBlocked && Math.floor(tick / 6) % 2 === 0) {
+        ctx.fillStyle = "#e8483c";
+        ctx.fillRect(sx + wPx - 10, sy + 2, 8, 8);
+        ctx.fillStyle = "#fff2d0";
+        ctx.fillRect(sx + wPx - 7, sy + 3, 2, 3);
+        ctx.fillRect(sx + wPx - 7, sy + 7, 2, 1);
+      }
+    } else {
+      // active.kind === "tech" — distinct cool cyan/emerald Brood War research visuals
+      const angle = (tick + b.id * 9) * 0.18;
+      const rx = wPx * 0.28;
+      const ry = hPx * 0.14;
+      const crestY = sy + hPx * 0.26;
+
+      // 1. Pulsing arcane/craft glow ring around the building crest
+      const pulse = 0.28 + 0.18 * Math.sin((tick + b.id * 3) * 0.25);
+      ctx.strokeStyle = `rgba(92, 240, 220, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, crestY, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 2. Orbiting pixel rune sparks (2 opposing nodes)
+      for (let i = 0; i < 2; i++) {
+        const a = angle + i * Math.PI;
+        const ox = Math.floor(cx + Math.cos(a) * rx) - 1;
+        const oy = Math.floor(crestY + Math.sin(a) * ry) - 1;
+        ctx.fillStyle = i === 0 ? "#a8fff4" : "#56e8d4";
+        ctx.fillRect(ox, oy, 3, 3);
+      }
+
+      // 3. Rising cyan-emerald research motes
+      for (let i = 0; i < 3; i++) {
+        const life = (tick + b.id * 11 + i * 10) % 30;
+        const frac = life / 30;
+        const mx = Math.floor(cx + (i - 1) * (wPx * 0.16));
+        const my = Math.floor(crestY - frac * 15);
+        const alpha = (1 - frac) * 0.9;
+        ctx.fillStyle = `rgba(116, 248, 224, ${alpha.toFixed(2)})`;
+        ctx.fillRect(mx, my, 2, 2);
+      }
+
+      // 4. Compact bright cyan research progress bar
+      ctx.fillStyle = "rgba(18, 18, 22, 0.85)";
+      ctx.fillRect(sx + 4, sy + hPx + 2, wPx - 8, 3);
+      ctx.fillStyle = "#4ee8d8";
+      ctx.fillRect(sx + 4, sy + hPx + 2, Math.max(2, (wPx - 8) * progRatio), 3);
     }
   }
 
