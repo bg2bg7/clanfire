@@ -1,10 +1,6 @@
 import { SUBTILES_PER_TILE } from "../sim/types.ts";
 
 export const TILE_PX = 32;
-export const TOP_BAR_H = 34;
-export const BOTTOM_HUD_H = 164;
-export const MINIMAP_SIZE = 148;
-export const MINIMAP_PAD = 8;
 
 export class Camera {
   /** Camera top-left in world pixels. */
@@ -23,25 +19,16 @@ export class Camera {
   }
 
   get playAreaTop(): number {
-    return TOP_BAR_H;
+    return 0;
   }
 
   get playAreaHeight(): number {
-    return Math.max(100, this.viewportH - TOP_BAR_H - BOTTOM_HUD_H);
-  }
-
-  get minimapRect() {
-    return {
-      x: MINIMAP_PAD,
-      y: this.viewportH - BOTTOM_HUD_H + MINIMAP_PAD,
-      w: MINIMAP_SIZE,
-      h: MINIMAP_SIZE,
-    };
+    return Math.max(100, this.viewportH);
   }
 
   resize(w: number, h: number): void {
-    this.viewportW = w;
-    this.viewportH = h;
+    this.viewportW = Math.max(1, w);
+    this.viewportH = Math.max(1, h);
     this.clamp();
   }
 
@@ -69,33 +56,16 @@ export class Camera {
   worldSubToScreen(worldX: number, worldY: number): { x: number; y: number } {
     return {
       x: (worldX / SUBTILES_PER_TILE) * TILE_PX - this.x,
-      y: (worldY / SUBTILES_PER_TILE) * TILE_PX - this.y + TOP_BAR_H,
+      y: (worldY / SUBTILES_PER_TILE) * TILE_PX - this.y,
     };
   }
 
   screenToWorldSub(screenX: number, screenY: number): {
     worldX: number;
     worldY: number;
-    overMinimap: boolean;
   } {
-    const mm = this.minimapRect;
-    if (
-      screenX >= mm.x &&
-      screenX <= mm.x + mm.w &&
-      screenY >= mm.y &&
-      screenY <= mm.y + mm.h
-    ) {
-      const u = (screenX - mm.x) / mm.w;
-      const v = (screenY - mm.y) / mm.h;
-      return {
-        worldX: Math.trunc(u * this.mapW * SUBTILES_PER_TILE),
-        worldY: Math.trunc(v * this.mapH * SUBTILES_PER_TILE),
-        overMinimap: true,
-      };
-    }
-
     const wxPx = screenX + this.x;
-    const wyPx = screenY - TOP_BAR_H + this.y;
+    const wyPx = screenY + this.y;
     const worldX = Math.max(
       0,
       Math.min(
@@ -110,6 +80,21 @@ export class Camera {
         Math.trunc((wyPx / TILE_PX) * SUBTILES_PER_TILE),
       ),
     );
-    return { worldX, worldY, overMinimap: false };
+    return { worldX, worldY };
+  }
+
+  minimapUvToWorldSub(u: number, v: number): { worldX: number; worldY: number } {
+    const cu = Math.max(0, Math.min(1, u));
+    const cv = Math.max(0, Math.min(1, v));
+    return {
+      worldX: Math.max(
+        0,
+        Math.min(this.mapW * SUBTILES_PER_TILE - 1, Math.trunc(cu * this.mapW * SUBTILES_PER_TILE)),
+      ),
+      worldY: Math.max(
+        0,
+        Math.min(this.mapH * SUBTILES_PER_TILE - 1, Math.trunc(cv * this.mapH * SUBTILES_PER_TILE)),
+      ),
+    };
   }
 }

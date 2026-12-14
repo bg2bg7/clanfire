@@ -83,28 +83,29 @@ export const DEFAULT_KEYBINDS: KeybindConfig = {
   },
 };
 
-import { dirname, join } from "node:path";
+export function mergeKeybinds(parsed: Partial<KeybindConfig>): KeybindConfig {
+  return {
+    selection: { ...DEFAULT_KEYBINDS.selection, ...parsed.selection },
+    commands: { ...DEFAULT_KEYBINDS.commands, ...parsed.commands },
+    productionGrid: parsed.productionGrid ?? DEFAULT_KEYBINDS.productionGrid.slice(),
+    abilities: {
+      slot0: { ...DEFAULT_KEYBINDS.abilities.slot0, ...parsed.abilities?.slot0 },
+      slot1: { ...DEFAULT_KEYBINDS.abilities.slot1, ...parsed.abilities?.slot1 },
+    },
+    buildGrid: { ...DEFAULT_KEYBINDS.buildGrid, ...parsed.buildGrid },
+    camera: { ...DEFAULT_KEYBINDS.camera, ...parsed.camera },
+  };
+}
 
-export async function loadKeybinds(path = "config/keybinds.json"): Promise<KeybindConfig> {
+export async function loadKeybinds(url = "/config/keybinds.json"): Promise<KeybindConfig> {
   try {
-    let file = Bun.file(path);
-    if (!(await file.exists())) {
-      const execPath = join(dirname(process.execPath), path);
-      file = Bun.file(execPath);
-      if (!(await file.exists())) return structuredClone(DEFAULT_KEYBINDS);
+    if (typeof fetch !== "function") {
+      return structuredClone(DEFAULT_KEYBINDS);
     }
-    const parsed = (await file.json()) as Partial<KeybindConfig>;
-    return {
-      selection: { ...DEFAULT_KEYBINDS.selection, ...parsed.selection },
-      commands: { ...DEFAULT_KEYBINDS.commands, ...parsed.commands },
-      productionGrid: parsed.productionGrid ?? DEFAULT_KEYBINDS.productionGrid.slice(),
-      abilities: {
-        slot0: { ...DEFAULT_KEYBINDS.abilities.slot0, ...parsed.abilities?.slot0 },
-        slot1: { ...DEFAULT_KEYBINDS.abilities.slot1, ...parsed.abilities?.slot1 },
-      },
-      buildGrid: { ...DEFAULT_KEYBINDS.buildGrid, ...parsed.buildGrid },
-      camera: { ...DEFAULT_KEYBINDS.camera, ...parsed.camera },
-    };
+    const res = await fetch(url);
+    if (!res.ok) return structuredClone(DEFAULT_KEYBINDS);
+    const parsed = (await res.json()) as Partial<KeybindConfig>;
+    return mergeKeybinds(parsed);
   } catch {
     return structuredClone(DEFAULT_KEYBINDS);
   }

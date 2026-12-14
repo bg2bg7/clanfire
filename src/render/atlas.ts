@@ -1,5 +1,3 @@
-import type { SDL3Library, SDLPointer } from "../platform/sdl3/bindings.ts";
-
 export interface SpriteRegion {
   x: number;
   y: number;
@@ -8,23 +6,23 @@ export interface SpriteRegion {
 }
 
 /**
- * Procedural 32x32 pixel-art sprite atlas uploaded as a single SDL3 texture.
+ * Procedural 32x32 pixel-art sprite atlas backed by an offscreen HTMLCanvasElement.
  * Uses the exact same SpriteRegion map interface as an external PNG sprite sheet,
  * so real pixel-art atlases can be dropped in later with zero renderer changes.
  */
 export class SpriteAtlas {
-  readonly texture: SDLPointer;
+  readonly canvas: HTMLCanvasElement;
   readonly width: number;
   readonly height: number;
   readonly regions: Map<string, SpriteRegion> = new Map();
 
-  constructor(sdl: SDL3Library, renderer: SDLPointer) {
+  constructor() {
     const cell = 32;
     const cols = 8;
     const rows = 4;
     this.width = cols * cell;
     this.height = rows * cell;
-    const rgba = new Uint8Array(this.width * this.height * 4);
+    const rgba = new Uint8ClampedArray(this.width * this.height * 4);
 
     const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
       if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
@@ -168,7 +166,7 @@ export class SpriteAtlas {
     drawUnit("sapiens_atlatl", [235, 142, 62], [204, 158, 124], "atlatl");
     drawUnit("sapiens_fire_bearer", [198, 72, 48], [204, 158, 124], "torch");
 
-    // Neanderthal units (glacier slate blue, broader build)
+    // Neanderthal units (glacier slate blue)
     drawUnit("neanderthal_gatherer", [92, 138, 178], [192, 148, 122], "basket");
     drawUnit("neanderthal_club_breaker", [72, 122, 168], [192, 148, 122], "club");
     drawUnit("neanderthal_spearman", [64, 108, 156], [192, 148, 122], "spear");
@@ -204,7 +202,14 @@ export class SpriteAtlas {
     drawBuilding("neanderthal_forge", [96, 106, 118], [84, 84, 92], true);
     drawBuilding("neanderthal_cairn", [112, 132, 152], [128, 128, 132], false);
 
-    this.texture = sdl.createTextureFromRGBA(renderer, this.width, this.height, rgba);
+    const canvas = document.createElement("canvas");
+    canvas.width = this.width;
+    canvas.height = this.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Failed to initialize 2D context for SpriteAtlas");
+    const img = new ImageData(rgba, this.width, this.height);
+    ctx.putImageData(img, 0, 0);
+    this.canvas = canvas;
   }
 
   getRegion(key: string): SpriteRegion | undefined {

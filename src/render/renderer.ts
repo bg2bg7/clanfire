@@ -1,26 +1,34 @@
-import type { SDL3Library, SDLPointer } from "../platform/sdl3/bindings.ts";
 import type { World } from "../sim/world.ts";
 import type { InputController } from "../input/controller.ts";
 import { FOG_EXPLORED, FOG_UNEXPLORED, FOG_VISIBLE } from "../sim/fog.ts";
-import { SUBTILES_PER_TILE, subToTile, type PlayerId } from "../sim/types.ts";
+import { subToTile, type PlayerId } from "../sim/types.ts";
 import { Camera, TILE_PX } from "./camera.ts";
 import type { SpriteAtlas } from "./atlas.ts";
 
+export interface WorldRenderOptions {
+  revealAllFog: boolean;
+}
+
 export class WorldRenderer {
-  private readonly sdl: SDL3Library;
-  private readonly renderer: SDLPointer;
   private readonly atlas: SpriteAtlas;
 
-  constructor(sdl: SDL3Library, renderer: SDLPointer, atlas: SpriteAtlas) {
-    this.sdl = sdl;
-    this.renderer = renderer;
+  constructor(atlas: SpriteAtlas) {
     this.atlas = atlas;
   }
 
-  render(world: World, camera: Camera, input: InputController, viewerId: PlayerId): void {
-    const sdl = this.sdl;
-    const ren = this.renderer;
+  render(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    camera: Camera,
+    input: InputController,
+    viewerId: PlayerId,
+    opts: WorldRenderOptions = { revealAllFog: false },
+  ): void {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#101216";
+    ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
 
+    const revealAll = opts.revealAllFog;
     const minTx = Math.max(0, Math.floor(camera.x / TILE_PX));
     const maxTx = Math.min(
       world.map.width - 1,
@@ -35,22 +43,21 @@ export class WorldRenderer {
     // 1. Terrain tiles
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
-        const fogState = world.fog.getState(viewerId, tx, ty);
-        const sx = tx * TILE_PX - camera.x;
-        const sy = ty * TILE_PX - camera.y + camera.playAreaTop;
+        const fogState = revealAll ? FOG_VISIBLE : world.fog.getState(viewerId, tx, ty);
+        const sx = Math.floor(tx * TILE_PX - camera.x);
+        const sy = Math.floor(ty * TILE_PX - camera.y);
 
         if (fogState === FOG_UNEXPLORED) {
-          sdl.setDrawColor(ren, 12, 14, 18, 255);
-          sdl.fillRect(ren, sx, sy, TILE_PX, TILE_PX);
+          ctx.fillStyle = "#0c0e12";
+          ctx.fillRect(sx, sy, TILE_PX, TILE_PX);
           continue;
         }
 
         const terrain = world.map.getTerrain(tx, ty);
         const region = this.atlas.getRegion(`tile_${terrain}`);
         if (region) {
-          sdl.blitTexture(
-            ren,
-            this.atlas.texture,
+          ctx.drawImage(
+            this.atlas.canvas,
             region.x,
             region.y,
             region.w,
@@ -67,15 +74,14 @@ export class WorldRenderer {
     // 2. Resource nodes (visible or explored)
     for (const r of world.resources.values()) {
       if (r.tx < minTx || r.tx > maxTx || r.ty < minTy || r.ty > maxTy) continue;
-      if (world.fog.getState(viewerId, r.tx, r.ty) === FOG_UNEXPLORED) continue;
+      if (!revealAll && world.fog.getState(viewerId, r.tx, r.ty) === FOG_UNEXPLORED) continue;
       const key = r.resourceType === "flint" ? "res_flint" : "res_food";
       const region = this.atlas.getRegion(key);
       if (!region) continue;
-      const sx = r.tx * TILE_PX - camera.x;
-      const sy = r.ty * TILE_PX - camera.y + camera.playAreaTop;
-      sdl.blitTexture(
-        ren,
-        this.atlas.texture,
+      const sx = Math.floor(r.tx * TILE_PX - camera.x);
+      const sy = Math.floor(r.ty * TILE_PX - camera.y);
+      ctx.drawImage(
+        this.atlas.canvas,
         region.x,
         region.y,
         region.w,
@@ -89,21 +95,21 @@ export class WorldRenderer {
 
     // 3. Buildings
     for (const b of world.buildings.values()) {
-      const fogState = world.fog.getState(viewerId, b.tx, b.ty);
+      const fogState = revealAll ? FOG_VISIBLE : world.fog.getState(viewerId, b.tx, b.ty);
       if (fogState === FOG_UNEXPLORED) continue;
-      if (b.owner !== viewerId && fogState !== FOG_VISIBLE) continue;
+      if (!revealAll && b.owner !== viewerId && fogState !== FOG_VISIBLE) continue;
 
-      const sx = b.tx * TILE_PX - camera.x;
-      const sy = b.ty * TILE_PX - camera.y + camera.playAreaTop;
+      const sx = Math.floor(b.tx * TILE_PX - camera.x);
+      const sy = Math.floor(b.ty * TILE_PX - camera.y);
       const wPx = b.footprintW * TILE_PX;
       const hPx = b.footprintH * TILE_PX;
 
       const def = world.getBuildingDef(b);
       const region = this.atlas.getRegion(def.spriteKey);
       if (region) {
-        sdl.blitTexture(
-          ren,
-          this.atlas.texture,
+        if (!b.complete) ctx.globalAlpha = 0.65;
+        ctx.drawImage(
+          this.atlas.canvas,
           region.x,
           region.y,
           region.w,
@@ -113,28 +119,46 @@ export class WorldRenderer {
           wPx,
           hPx,
         );
+        ctx.globalAlpha = 1;
       }
 
       if (input.selection.has(b.id)) {
-        sdl.setDrawColor(ren, 84, 240, 112, 255);
-        sdl.drawRect(ren, sx - 1, sy - 1, wPx + 2, hPx + 2);
+        ctx.strokeStyle = "#54f070";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 1, sy - 1, wPx + 2, hPx + 2);
+
         // Rally line
         const rallyScreen = camera.worldSubToScreen(b.rallyX, b.rallyY);
-        sdl.setDrawColor(ren, 240, 212, 74, 200);
-        sdl.drawLine(ren, sx + wPx / 2, sy + hPx / 2, rallyScreen.x, rallyScreen.y);
+        ctx.strokeStyle = "rgba(240, 212, 74, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx + wPx / 2, sy + hPx / 2);
+        ctx.lineTo(rallyScreen.x, rallyScreen.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#f0d44a";
+        ctx.fillRect(rallyScreen.x - 3, rallyScreen.y - 3, 6, 6);
       }
 
       // HP bar
       if (b.hp < b.maxHp || !b.complete || input.selection.has(b.id)) {
-        this.drawHealthBar(sx + 4, sy - 7, wPx - 8, 4, b.hp, b.maxHp);
+        this.drawHealthBar(ctx, sx + 4, sy - 8, wPx - 8, 4, b.hp, b.maxHp);
+      }
+      if (!b.complete) {
+        const progRatio = Math.max(0, Math.min(1, b.buildProgress / Math.max(1, b.buildTotal)));
+        ctx.fillStyle = "rgba(18, 18, 22, 0.85)";
+        ctx.fillRect(sx + 4, sy + hPx + 2, wPx - 8, 4);
+        ctx.fillStyle = "#f0c850";
+        ctx.fillRect(sx + 4, sy + hPx + 2, Math.max(1, (wPx - 8) * progRatio), 4);
       }
     }
 
     // 4. Units (Y-sorted for oblique depth)
     const visibleUnits = Array.from(world.units.values())
       .filter((u) => {
+        if (revealAll || u.owner === viewerId) return true;
         const t = subToTile(u.x, u.y);
-        if (u.owner === viewerId) return true;
         return world.fog.getState(viewerId, t.tx, t.ty) === FOG_VISIBLE;
       })
       .sort((a, b) => a.y - b.y);
@@ -144,79 +168,128 @@ export class WorldRenderer {
       if (
         pos.x < -TILE_PX ||
         pos.x > camera.viewportW + TILE_PX ||
-        pos.y < camera.playAreaTop - TILE_PX ||
-        pos.y > camera.playAreaTop + camera.playAreaHeight + TILE_PX
+        pos.y < -TILE_PX ||
+        pos.y > camera.playAreaHeight + TILE_PX
       ) {
         continue;
       }
 
       const selected = input.selection.has(u.id);
       if (selected) {
-        sdl.setDrawColor(ren, 84, 240, 112, 255);
-        sdl.drawRect(ren, pos.x - 14, pos.y - 14, 28, 28);
+        ctx.strokeStyle = "#54f070";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(pos.x - 14, pos.y - 14, 28, 28);
+
         // Draw queued order lines
         let prevX = pos.x;
         let prevY = pos.y;
-        sdl.setDrawColor(ren, 120, 224, 255, 160);
+        ctx.strokeStyle = "rgba(120, 224, 255, 0.65)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
         for (const o of u.orders) {
           if (o.kind === "move" || o.kind === "attackMove" || o.kind === "patrol") {
             const wp = camera.worldSubToScreen(o.x, o.y);
-            sdl.drawLine(ren, prevX, prevY, wp.x, wp.y);
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(wp.x, wp.y);
             prevX = wp.x;
             prevY = wp.y;
           }
         }
+        ctx.stroke();
+      }
+
+      // Status effect rings
+      if (u.warChantTicks > 0) {
+        ctx.strokeStyle = "rgba(255, 200, 64, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y + 4, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (u.ambushLungeTicks > 0) {
+        ctx.strokeStyle = "rgba(255, 96, 64, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y + 4, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (u.snaredTicks > 0) {
+        ctx.strokeStyle = "rgba(196, 150, 88, 0.95)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pos.x - 12, pos.y + 4, 24, 10);
       }
 
       const def = world.getUnitDef(u);
       const region = this.atlas.getRegion(def.spriteKey);
       if (region) {
-        sdl.blitTexture(
-          ren,
-          this.atlas.texture,
+        ctx.drawImage(
+          this.atlas.canvas,
           region.x,
           region.y,
           region.w,
           region.h,
-          pos.x - 16,
-          pos.y - 16,
+          Math.floor(pos.x - 16),
+          Math.floor(pos.y - 16),
           TILE_PX,
           TILE_PX,
         );
       }
 
+      // Carrying resource pip
+      if (u.carryingAmount > 0 && u.carryingType) {
+        ctx.fillStyle =
+          u.carryingType === "food"
+            ? "#e04854"
+            : u.carryingType === "timber"
+              ? "#a6743c"
+              : "#b4c4d8";
+        ctx.fillRect(pos.x + 7, pos.y + 3, 5, 5);
+      }
+
       if (u.hp < u.maxHp || selected) {
-        this.drawHealthBar(pos.x - 12, pos.y - 20, 24, 3, u.hp, u.maxHp);
+        this.drawHealthBar(ctx, pos.x - 12, pos.y - 20, 24, 3, u.hp, u.maxHp);
       }
     }
 
     // 5. Projectiles & active effects
-    sdl.setDrawColor(ren, 248, 224, 146, 255);
+    ctx.fillStyle = "#f8e092";
     for (const p of world.projectiles.values()) {
+      if (!revealAll) {
+        const t = subToTile(p.x, p.y);
+        if (world.fog.getState(viewerId, t.tx, t.ty) !== FOG_VISIBLE) continue;
+      }
       const pos = camera.worldSubToScreen(p.x, p.y);
-      sdl.fillRect(ren, pos.x - 2, pos.y - 2, 5, 5);
+      ctx.fillRect(pos.x - 2, pos.y - 2, 5, 5);
     }
 
     for (const e of world.effects.values()) {
-      if (e.kind === "snareTrap" && e.owner !== viewerId) continue;
+      if (!revealAll && e.kind === "snareTrap" && e.owner !== viewerId) continue;
       const pos = camera.worldSubToScreen(e.x, e.y);
       if (e.kind === "torchFlare") {
-        sdl.setDrawColor(ren, 255, 168, 52, 180);
-        sdl.drawRect(ren, pos.x - 12, pos.y - 12, 24, 24);
+        ctx.strokeStyle = "rgba(255, 168, 52, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255, 186, 72, 0.25)";
+        ctx.fill();
       } else {
-        sdl.setDrawColor(ren, 180, 140, 86, 200);
-        sdl.drawRect(ren, pos.x - 8, pos.y - 8, 16, 16);
+        ctx.strokeStyle = "rgba(180, 140, 86, 0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(pos.x - 8, pos.y - 8, 16, 16);
       }
     }
 
     // 6. Explored Fog of War dimming overlay
-    sdl.setDrawColor(ren, 10, 12, 18, 125);
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
-        if (world.fog.getState(viewerId, tx, ty) === FOG_EXPLORED) {
-          const sx = tx * TILE_PX - camera.x;
-          const sy = ty * TILE_PX - camera.y + camera.playAreaTop;
-          sdl.fillRect(ren, sx, sy, TILE_PX, TILE_PX);
+    if (!revealAll) {
+      ctx.fillStyle = "rgba(10, 12, 18, 0.5)";
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          if (world.fog.getState(viewerId, tx, ty) === FOG_EXPLORED) {
+            const sx = Math.floor(tx * TILE_PX - camera.x);
+            const sy = Math.floor(ty * TILE_PX - camera.y);
+            ctx.fillRect(sx, sy, TILE_PX, TILE_PX);
+          }
         }
       }
     }
@@ -233,12 +306,13 @@ export class WorldRenderer {
           bDef.footprintW,
           bDef.footprintH,
         );
-        const sx = tile.tx * TILE_PX - camera.x;
-        const sy = tile.ty * TILE_PX - camera.y + camera.playAreaTop;
-        sdl.setDrawColor(ren, valid ? 64 : 230, valid ? 224 : 64, 72, 110);
-        sdl.fillRect(ren, sx, sy, bDef.footprintW * TILE_PX, bDef.footprintH * TILE_PX);
-        sdl.setDrawColor(ren, valid ? 110 : 255, valid ? 255 : 96, 110, 255);
-        sdl.drawRect(ren, sx, sy, bDef.footprintW * TILE_PX, bDef.footprintH * TILE_PX);
+        const sx = Math.floor(tile.tx * TILE_PX - camera.x);
+        const sy = Math.floor(tile.ty * TILE_PX - camera.y);
+        ctx.fillStyle = valid ? "rgba(64, 224, 72, 0.35)" : "rgba(230, 64, 72, 0.38)";
+        ctx.fillRect(sx, sy, bDef.footprintW * TILE_PX, bDef.footprintH * TILE_PX);
+        ctx.strokeStyle = valid ? "#6eff6e" : "#ff606e";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx, sy, bDef.footprintW * TILE_PX, bDef.footprintH * TILE_PX);
       }
     }
 
@@ -248,25 +322,34 @@ export class WorldRenderer {
       const by = Math.min(input.dragBox.startScreenY, input.dragBox.endScreenY);
       const bw = Math.abs(input.dragBox.endScreenX - input.dragBox.startScreenX);
       const bh = Math.abs(input.dragBox.endScreenY - input.dragBox.startScreenY);
-      sdl.setDrawColor(ren, 84, 240, 112, 40);
-      sdl.fillRect(ren, bx, by, bw, bh);
-      sdl.setDrawColor(ren, 84, 240, 112, 230);
-      sdl.drawRect(ren, bx, by, bw, bh);
+      ctx.fillStyle = "rgba(84, 240, 112, 0.16)";
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = "rgba(84, 240, 112, 0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, by, bw, bh);
     }
 
-    // 9. Cursor targeting reticle (highlights where hotkeys will strike!)
-    if (!input.cursor.overMinimap && input.cursor.screenY >= camera.playAreaTop) {
+    // 9. Cursor targeting reticle (highlights where hotkeys will strike)
+    if (!input.cursor.overMinimap && input.cursor.screenX > 0 && input.cursor.screenY > 0) {
       const cx = input.cursor.screenX;
       const cy = input.cursor.screenY;
-      sdl.setDrawColor(ren, 244, 224, 128, 220);
-      sdl.drawLine(ren, cx - 8, cy, cx - 3, cy);
-      sdl.drawLine(ren, cx + 3, cy, cx + 8, cy);
-      sdl.drawLine(ren, cx, cy - 8, cx, cy - 3);
-      sdl.drawLine(ren, cx, cy + 3, cx, cy + 8);
+      ctx.strokeStyle = "rgba(244, 224, 128, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy);
+      ctx.lineTo(cx - 3, cy);
+      ctx.moveTo(cx + 3, cy);
+      ctx.lineTo(cx + 8, cy);
+      ctx.moveTo(cx, cy - 8);
+      ctx.lineTo(cx, cy - 3);
+      ctx.moveTo(cx, cy + 3);
+      ctx.lineTo(cx, cy + 8);
+      ctx.stroke();
     }
   }
 
   private drawHealthBar(
+    ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     w: number,
@@ -275,11 +358,9 @@ export class WorldRenderer {
     maxHp: number,
   ): void {
     const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
-    this.sdl.setDrawColor(this.renderer, 18, 18, 22, 220);
-    this.sdl.fillRect(this.renderer, x, y, w, h);
-    const r = ratio < 0.4 ? 226 : ratio < 0.7 ? 236 : 72;
-    const g = ratio < 0.4 ? 64 : ratio < 0.7 ? 196 : 220;
-    this.sdl.setDrawColor(this.renderer, r, g, 68, 255);
-    this.sdl.fillRect(this.renderer, x, y, Math.max(1, w * ratio), h);
+    ctx.fillStyle = "rgba(18, 18, 22, 0.86)";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = ratio < 0.4 ? "#e24044" : ratio < 0.7 ? "#ecc444" : "#48dc44";
+    ctx.fillRect(x, y, Math.max(1, w * ratio), h);
   }
 }

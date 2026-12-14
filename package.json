@@ -1,18 +1,18 @@
 {
   "name": "clanfire",
   "version": "0.1.0",
-  "description": "Classic 90s-style 2D prehistoric hominid RTS in TypeScript + Bun + SDL3 FFI with click-optional cursor-targeted hotkeys",
+  "description": "Classic 90s-style 2D prehistoric hominid RTS in TypeScript + Bun + Canvas 2D with click-optional cursor-targeted hotkeys",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "start": "bun run src/main.ts",
-    "dev": "bun run --watch src/main.ts",
+    "dev": "bun run scripts/dev-server.ts",
+    "start": "bun run scripts/dev-server.ts",
+    "build": "bun run scripts/build-web.ts",
+    "headless": "bun run src/cli/headless.ts",
     "test": "bun test",
     "test:sim": "bun test tests/sim.*.test.ts",
     "test:input": "bun test tests/input.*.test.ts",
-    "typecheck": "bun x tsc --noEmit",
-    "build": "bun build src/main.ts --compile --outfile dist/clanfire",
-    "smoke:sdl3": "bun run src/main.ts --smoke-test"
+    "typecheck": "bun x tsc --noEmit"
   },
   "devDependencies": {
     "@types/bun": "latest",

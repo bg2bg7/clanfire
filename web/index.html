@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clanfire — Prehistoric Hominid RTS</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231c1916'/><circle cx='16' cy='18' r='8' fill='%23d77634'/><circle cx='16' cy='15' r='4' fill='%23f0c850'/></svg>"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Top Resource Bar -->
+      <header id="top-bar">
+        <div class="res-group">
+          <span class="res-item res-food" title="Food">
+            <span class="res-dot"></span>
+            <span class="res-label">Food</span>
+            <strong id="res-food">0</strong>
+          </span>
+          <span class="res-item res-timber" title="Timber">
+            <span class="res-dot"></span>
+            <span class="res-label">Timber</span>
+            <strong id="res-timber">0</strong>
+          </span>
+          <span class="res-item res-flint" title="Flint">
+            <span class="res-dot"></span>
+            <span class="res-label">Flint</span>
+            <strong id="res-flint">0</strong>
+          </span>
+          <span class="res-item res-supply" title="Supply Used / Cap">
+            <span class="res-dot"></span>
+            <span class="res-label">Supply</span>
+            <strong id="res-supply">0/0</strong>
+          </span>
+        </div>
+
+        <div class="top-meta">
+          <span id="faction-badge" class="badge">Homo sapiens</span>
+          <span id="tick-badge" class="mono">00:00 (t0)</span>
+          <button id="btn-tutorial" class="btn btn-sm btn-accent" type="button">Tutorial</button>
+          <button id="btn-toggle-debug" class="btn btn-sm active" type="button">Debug</button>
+        </div>
+      </header>
+
+      <!-- Collapsible Debug Toolbar -->
+      <section id="debug-bar" aria-label="Debug Controls">
+        <div class="dbg-group">
+          <button id="dbg-pause" class="btn btn-sm" type="button">Pause</button>
+          <button id="dbg-step-1" class="btn btn-sm" type="button" title="Step 1 tick (50ms)">+1t</button>
+          <button id="dbg-step-20" class="btn btn-sm" type="button" title="Step 20 ticks (1s)">+1s</button>
+        </div>
+
+        <div class="dbg-group" role="group" aria-label="Simulation Speed">
+          <button class="btn btn-sm dbg-speed" data-speed="0.5" type="button">0.5×</button>
+          <button class="btn btn-sm dbg-speed active" data-speed="1" type="button">1×</button>
+          <button class="btn btn-sm dbg-speed" data-speed="2" type="button">2×</button>
+          <button class="btn btn-sm dbg-speed" data-speed="4" type="button">4×</button>
+        </div>
+
+        <div class="dbg-group">
+          <button id="dbg-fog" class="btn btn-sm" type="button">Reveal Fog</button>
+          <button id="dbg-resources" class="btn btn-sm" type="button">+500 All</button>
+          <button id="dbg-observer" class="btn btn-sm" type="button">AI vs AI</button>
+        </div>
+
+        <div class="dbg-group dbg-match">
+          <label class="dbg-field">
+            <span>Clan</span>
+            <select id="dbg-faction">
+              <option value="sapiens">Homo sapiens</option>
+              <option value="neanderthal">Homo neanderthalensis</option>
+            </select>
+          </label>
+          <label class="dbg-field">
+            <span>Seed</span>
+            <input id="dbg-seed" type="number" value="42" min="1" max="999999" />
+          </label>
+          <button id="dbg-restart" class="btn btn-sm btn-accent" type="button">Restart</button>
+        </div>
+      </section>
+
+      <!-- Main World Viewport -->
+      <main id="viewport-wrap">
+        <canvas id="world-canvas"></canvas>
+
+        <!-- Interactive Homo sapiens Tutorial Card -->
+        <aside id="tutorial-panel" class="hidden" aria-label="Homo sapiens Tutorial">
+          <div class="tut-header">
+            <span class="tut-kicker">Homo sapiens Tutorial</span>
+            <span id="tut-progress" class="mono">1 / 11</span>
+          </div>
+          <div class="tut-bar-track">
+            <div id="tut-bar-fill"></div>
+          </div>
+          <h2 id="tut-title">1. Command Your Foragers</h2>
+          <p id="tut-objective">Select a Homo sapiens Forager.</p>
+          <p id="tut-hint" class="tut-hint"></p>
+          <div class="tut-actions">
+            <button id="tut-skip" class="btn btn-sm" type="button">Skip Step</button>
+            <button id="tut-exit" class="btn btn-sm" type="button">Exit Tutorial</button>
+          </div>
+        </aside>
+
+        <!-- Victory / Defeat Overlay -->
+        <div id="match-overlay" class="hidden" role="dialog" aria-live="polite">
+          <div class="overlay-card">
+            <h1 id="overlay-title">VICTORY</h1>
+            <p id="overlay-subtitle">Your clan holds the River Valley.</p>
+            <button id="overlay-restart" class="btn btn-accent" type="button">Play Again</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Bottom Command & Minimap HUD -->
+      <footer id="bottom-hud">
+        <div id="minimap-wrap">
+          <canvas id="minimap-canvas" width="152" height="152"></canvas>
+        </div>
+
+        <div id="selection-panel">
+          <div id="selection-header">No selection</div>
+          <div id="subgroup-bar"></div>
+          <div id="selection-details"></div>
+          <div id="hotkey-hint">
+            <kbd>Space</kbd> Select/Box &nbsp;
+            <kbd>E</kbd> Smart &nbsp;
+            <kbd>Q</kbd> Move &nbsp;
+            <kbd>A</kbd> Attack &nbsp;
+            <kbd>B</kbd> Build &nbsp;
+            <kbd>.</kbd> Idle Worker &nbsp;
+            <kbd>,</kbd> All Combat
+          </div>
+        </div>
+
+        <div id="command-panel">
+          <div id="command-title">Commands</div>
+          <div id="command-grid"></div>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
