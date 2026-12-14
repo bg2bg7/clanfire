@@ -60,8 +60,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
-            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdecor-0-dev \
-            libdrm-dev libgbm-dev libgl-dev libegl-dev pkg-config
+            libxi-dev libxss-dev libxtst-dev libwayland-dev wayland-protocols \
+            libxkbcommon-dev libdecor-0-dev libdrm-dev libgbm-dev libgl-dev \
+            libegl-dev pkg-config
           mkdir -p vendor
           curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VERSION}/SDL3-${SDL3_VERSION}.tar.gz" -o vendor/sdl3.tar.gz
           tar -xzf vendor/sdl3.tar.gz -C vendor
