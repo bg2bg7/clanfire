@@ -14,6 +14,7 @@ import { WebHud } from "./hud.ts";
 import { BrowserInputBridge } from "./inputBridge.ts";
 import { MinimapRenderer } from "./minimap.ts";
 import { TutorialManager, type TutorialMode } from "./tutorial.ts";
+import { getBuildId, startVersionCheck } from "./versionCheck.ts";
 
 export const EDITOR_MAP_STORAGE_KEY = "clanfire_editor_map";
 
@@ -53,7 +54,11 @@ class ClanfireWebApp {
   private accumulator = 0;
 
   async start(): Promise<void> {
-    this.keybinds = await loadKeybinds("./config/keybinds.json");
+    startVersionCheck({
+      containerSelector: ".top-meta",
+      isMidSession: () => this.world !== undefined && this.world.tick > 40,
+    });
+    this.keybinds = await loadKeybinds(`./config/keybinds.json?v=${getBuildId()}`);
     this.parseUrlParams();
     this.initMatch();
     this.resizeCanvas();

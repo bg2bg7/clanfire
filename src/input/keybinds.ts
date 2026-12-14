@@ -103,7 +103,7 @@ export async function loadKeybinds(url = "./config/keybinds.json"): Promise<Keyb
     if (typeof fetch !== "function") {
       return structuredClone(DEFAULT_KEYBINDS);
     }
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: "no-cache" });
     if (!res.ok) return structuredClone(DEFAULT_KEYBINDS);
     const parsed = (await res.json()) as Partial<KeybindConfig>;
     return mergeKeybinds(parsed);

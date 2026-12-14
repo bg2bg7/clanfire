@@ -17,6 +17,7 @@ import {
   type EditorLayer,
 } from "./editorState.ts";
 import { ScenarioModalController, TriggerModalController } from "./triggerEditor.ts";
+import { startVersionCheck } from "../versionCheck.ts";
 
 class ClanfireEditorApp {
   private readonly canvas = document.getElementById("editor-canvas") as HTMLCanvasElement;
@@ -58,6 +59,10 @@ class ClanfireEditorApp {
   private readonly keysDown = new Set<string>();
 
   constructor() {
+    startVersionCheck({
+      containerSelector: ".tb-actions",
+      isMidSession: () => true,
+    });
     let initialMap = createRiverValleyTemplate();
     try {
       const saved = localStorage.getItem(EDITOR_STORAGE_KEY);
