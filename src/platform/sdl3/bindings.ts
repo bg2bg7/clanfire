@@ -1,5 +1,6 @@
 import { dlopen, FFIType, ptr, type Pointer } from "bun:ffi";
 import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 export const SDL_INIT_VIDEO = 0x00000020;
 export const SDL_WINDOW_RESIZABLE = 0x00000020n;
@@ -74,16 +75,20 @@ function resolveSDL3Path(): string {
   const envPath = process.env.SDL3_LIB_PATH;
   if (envPath && existsSync(envPath)) return envPath;
 
+  const execDir = dirname(process.execPath);
   let candidates: string[];
   if (process.platform === "win32") {
     candidates = [
+      join(execDir, "SDL3.dll"),
+      "./SDL3.dll",
       "./vendor/sdl3/SDL3.dll",
       "./vendor/sdl3-install/bin/SDL3.dll",
-      "./SDL3.dll",
       "SDL3.dll",
     ];
   } else if (process.platform === "darwin") {
     candidates = [
+      join(execDir, "libSDL3.dylib"),
+      "./libSDL3.dylib",
       "./vendor/sdl3-install/lib/libSDL3.dylib",
       "/opt/homebrew/lib/libSDL3.dylib",
       "/usr/local/lib/libSDL3.dylib",
@@ -91,6 +96,10 @@ function resolveSDL3Path(): string {
     ];
   } else {
     candidates = [
+      join(execDir, "libSDL3.so.0"),
+      join(execDir, "libSDL3.so"),
+      "./libSDL3.so.0",
+      "./libSDL3.so",
       "./vendor/sdl3-install/lib/libSDL3.so",
       "./vendor/sdl3-install/lib64/libSDL3.so",
       "/usr/local/lib/libSDL3.so",
@@ -102,7 +111,7 @@ function resolveSDL3Path(): string {
   }
 
   for (const c of candidates) {
-    if (c.startsWith(".") || c.startsWith("/")) {
+    if (c.startsWith(".") || c.startsWith("/") || /^[A-Za-z]:[\\/]/.test(c)) {
       if (existsSync(c)) return c;
     } else {
       return c;

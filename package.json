@@ -11,6 +11,7 @@
     "test:sim": "bun test tests/sim.*.test.ts",
     "test:input": "bun test tests/input.*.test.ts",
     "typecheck": "bun x tsc --noEmit",
+    "build": "bun build src/main.ts --compile --outfile dist/clanfire",
     "smoke:sdl3": "bun run src/main.ts --smoke-test"
   },
   "devDependencies": {

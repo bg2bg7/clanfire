@@ -83,10 +83,16 @@ export const DEFAULT_KEYBINDS: KeybindConfig = {
   },
 };
 
+import { dirname, join } from "node:path";
+
 export async function loadKeybinds(path = "config/keybinds.json"): Promise<KeybindConfig> {
   try {
-    const file = Bun.file(path);
-    if (!(await file.exists())) return structuredClone(DEFAULT_KEYBINDS);
+    let file = Bun.file(path);
+    if (!(await file.exists())) {
+      const execPath = join(dirname(process.execPath), path);
+      file = Bun.file(execPath);
+      if (!(await file.exists())) return structuredClone(DEFAULT_KEYBINDS);
+    }
     const parsed = (await file.json()) as Partial<KeybindConfig>;
     return {
       selection: { ...DEFAULT_KEYBINDS.selection, ...parsed.selection },

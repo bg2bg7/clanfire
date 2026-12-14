@@ -17,7 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            artifact_name: clanfire-linux-x64
+          - os: windows-latest
+            artifact_name: clanfire-windows-x64
 
     steps:
       - name: Checkout repository
@@ -40,26 +44,30 @@ jobs:
       - name: Run headless AI-vs-AI simulation check
         run: bun run src/main.ts --headless-ticks=600
 
-      - name: Cache SDL3 (Linux)
+      - name: Cache SDL3 (Linux desktop)
         if: runner.os == 'Linux'
         id: cache-sdl3-linux
         uses: actions/cache@v4
         with:
           path: vendor/sdl3-install
-          key: sdl3-${{ env.SDL3_VERSION }}-linux-x64-v1
+          key: sdl3-${{ env.SDL3_VERSION }}-linux-x64-desktop-v1
 
-      - name: Build SDL3 from official release tarball (Linux)
+      - name: Build desktop-capable SDL3 (Linux X11 + Wayland)
         if: runner.os == 'Linux' && steps.cache-sdl3-linux.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdecor-0-dev \
+            libdrm-dev libgbm-dev libgl-dev libegl-dev pkg-config
           mkdir -p vendor
           curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VERSION}/SDL3-${SDL3_VERSION}.tar.gz" -o vendor/sdl3.tar.gz
           tar -xzf vendor/sdl3.tar.gz -C vendor
           cmake -S "vendor/SDL3-${SDL3_VERSION}" -B vendor/sdl3-build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="${PWD}/vendor/sdl3-install" \
-            -DSDL_UNIX_CONSOLE_BUILD=ON \
             -DSDL_SHARED=ON \
             -DSDL_STATIC=OFF \
             -DSDL_AUDIO=OFF \
@@ -87,8 +95,50 @@ jobs:
           Expand-Archive -Path vendor/sdl3.zip -DestinationPath vendor/sdl3 -Force
           Remove-Item vendor/sdl3.zip
 
-      - name: Run SDL3 FFI headless smoke test
+      - name: Build standalone Linux executable & bundle
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist/config
+          bun build src/main.ts --compile --outfile dist/clanfire
+          cp -L vendor/sdl3-install/lib/libSDL3.so.0 dist/libSDL3.so.0
+          cp -L vendor/sdl3-install/lib/libSDL3.so.0 dist/libSDL3.so
+          cp config/keybinds.json dist/config/keybinds.json
+          cp LICENSE README.md dist/
+          ls -lh dist/
+
+      - name: Build standalone Windows executable & bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+          New-Item -ItemType Directory -Force -Path dist/config | Out-Null
+          bun build src/main.ts --compile --outfile dist/clanfire.exe
+          Copy-Item vendor/sdl3/SDL3.dll dist/SDL3.dll
+          Copy-Item config/keybinds.json dist/config/keybinds.json
+          Copy-Item LICENSE, README.md dist/
+          Get-ChildItem dist/
+
+      - name: Smoke test compiled Linux executable (SDL3 FFI)
+        if: runner.os == 'Linux'
         env:
           SDL_VIDEODRIVER: dummy
           SDL_RENDER_DRIVER: software
-        run: bun run smoke:sdl3
+        run: ./dist/clanfire --smoke-test
+
+      - name: Smoke test compiled Windows executable (SDL3 FFI)
+        if: runner.os == 'Windows'
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_RENDER_DRIVER: software
+        shell: pwsh
+        run: .\dist\clanfire.exe --smoke-test
+
+      - name: Upload executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/
+          if-no-files-found: error
