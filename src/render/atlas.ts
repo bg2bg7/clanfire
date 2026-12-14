@@ -5,6 +5,208 @@ export interface SpriteRegion {
   h: number;
 }
 
+export interface AtlasPixelData {
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray<ArrayBuffer>;
+  regions: Map<string, SpriteRegion>;
+}
+
+/**
+ * Generates the procedural 32x32 pixel-art sprite atlas as raw RGBA pixels.
+ * Pure TypeScript with zero DOM dependencies so it can be shared by both
+ * the browser Canvas 2D renderer and offline PNG icon/README generators.
+ */
+export function generateAtlasPixels(): AtlasPixelData {
+  const cell = 32;
+  const cols = 8;
+  const rows = 4;
+  const width = cols * cell;
+  const height = rows * cell;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const regions = new Map<string, SpriteRegion>();
+
+  const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = (y * width + x) * 4;
+    rgba[i] = r;
+    rgba[i + 1] = g;
+    rgba[i + 2] = b;
+    rgba[i + 3] = a;
+  };
+
+  const fillCircle = (
+    ox: number,
+    oy: number,
+    cx: number,
+    cy: number,
+    rad: number,
+    r: number,
+    g: number,
+    b: number,
+  ) => {
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        if (dx * dx + dy * dy <= rad * rad) {
+          setPx(ox + cx + dx, oy + cy + dy, r, g, b, 255);
+        }
+      }
+    }
+  };
+
+  const fillBox = (
+    ox: number,
+    oy: number,
+    x0: number,
+    y0: number,
+    w: number,
+    h: number,
+    r: number,
+    g: number,
+    b: number,
+  ) => {
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        setPx(ox + x0 + dx, oy + y0 + dy, r, g, b, 255);
+      }
+    }
+  };
+
+  let slot = 0;
+  const alloc = (key: string): [number, number] => {
+    const col = slot % cols;
+    const row = Math.floor(slot / cols);
+    slot++;
+    const ox = col * cell;
+    const oy = row * cell;
+    regions.set(key, { x: ox, y: oy, w: cell, h: cell });
+    return [ox, oy];
+  };
+
+  // Terrain tiles
+  const paintTerrain = (
+    key: string,
+    base: [number, number, number],
+    speck: [number, number, number],
+  ) => {
+    const [ox, oy] = alloc(key);
+    for (let y = 0; y < cell; y++) {
+      for (let x = 0; x < cell; x++) {
+        const hash = ((x * 73856093) ^ (y * 19349663)) & 15;
+        const c = hash === 0 ? speck : base;
+        setPx(ox + x, oy + y, c[0], c[1], c[2], 255);
+      }
+    }
+  };
+
+  paintTerrain("tile_grass", [76, 114, 58], [92, 134, 68]);
+  paintTerrain("tile_dirt", [132, 102, 68], [148, 118, 82]);
+  paintTerrain("tile_cleared", [112, 108, 66], [96, 90, 56]);
+  paintTerrain("tile_water", [42, 86, 138], [58, 108, 162]);
+  paintTerrain("tile_shallow", [74, 128, 154], [98, 152, 174]);
+  paintTerrain("tile_rock", [96, 94, 92], [122, 120, 116]);
+
+  // Forest tile (pine/broadleaf canopy over grass)
+  {
+    const [ox, oy] = alloc("tile_forest");
+    fillBox(ox, oy, 0, 0, 32, 32, 64, 98, 50);
+    fillBox(ox, oy, 13, 20, 6, 10, 92, 62, 36);
+    fillCircle(ox, oy, 16, 14, 11, 34, 78, 36);
+    fillCircle(ox, oy, 13, 11, 7, 48, 102, 46);
+    fillCircle(ox, oy, 19, 12, 6, 42, 92, 42);
+  }
+
+  // Resource nodes
+  {
+    const [ox, oy] = alloc("res_food");
+    fillCircle(ox, oy, 16, 17, 10, 46, 106, 44);
+    fillCircle(ox, oy, 12, 14, 3, 208, 54, 64);
+    fillCircle(ox, oy, 19, 13, 3, 224, 68, 76);
+    fillCircle(ox, oy, 16, 20, 3, 196, 46, 58);
+  }
+  {
+    const [ox, oy] = alloc("res_flint");
+    fillBox(ox, oy, 6, 14, 20, 12, 72, 76, 84);
+    fillBox(ox, oy, 10, 8, 12, 10, 112, 120, 132);
+    fillBox(ox, oy, 13, 10, 5, 5, 168, 182, 198);
+  }
+
+  // Helper to draw stylized hominid unit sprites
+  const drawUnit = (
+    key: string,
+    tunic: [number, number, number],
+    skin: [number, number, number],
+    weapon: "club" | "spear" | "atlatl" | "torch" | "basket",
+  ) => {
+    const [ox, oy] = alloc(key);
+    // Ground shadow
+    fillCircle(ox, oy, 16, 26, 7, 28, 34, 24);
+    // Body
+    fillBox(ox, oy, 11, 13, 10, 11, tunic[0], tunic[1], tunic[2]);
+    // Head
+    fillCircle(ox, oy, 16, 9, 4, skin[0], skin[1], skin[2]);
+    // Hair
+    fillBox(ox, oy, 12, 4, 8, 3, 46, 32, 22);
+    // Weapon/tool
+    if (weapon === "spear" || weapon === "atlatl") {
+      fillBox(ox, oy, 22, 4, 2, 22, 146, 102, 58);
+      fillBox(ox, oy, 21, 2, 4, 4, 198, 208, 218);
+    } else if (weapon === "club") {
+      fillBox(ox, oy, 21, 8, 4, 14, 124, 84, 44);
+      fillBox(ox, oy, 20, 6, 6, 5, 142, 98, 54);
+    } else if (weapon === "torch") {
+      fillBox(ox, oy, 22, 9, 2, 14, 120, 78, 38);
+      fillCircle(ox, oy, 23, 7, 3, 250, 152, 42);
+    } else {
+      fillBox(ox, oy, 7, 16, 5, 6, 186, 148, 86);
+    }
+  };
+
+  // Sapiens units (warm ochre)
+  drawUnit("sapiens_forager", [215, 118, 52], [204, 158, 124], "basket");
+  drawUnit("sapiens_spear_runner", [225, 104, 42], [204, 158, 124], "spear");
+  drawUnit("sapiens_atlatl", [235, 142, 62], [204, 158, 124], "atlatl");
+  drawUnit("sapiens_fire_bearer", [198, 72, 48], [204, 158, 124], "torch");
+
+  // Neanderthal units (glacier slate blue)
+  drawUnit("neanderthal_gatherer", [92, 138, 178], [192, 148, 122], "basket");
+  drawUnit("neanderthal_club_breaker", [72, 122, 168], [192, 148, 122], "club");
+  drawUnit("neanderthal_spearman", [64, 108, 156], [192, 148, 122], "spear");
+  drawUnit("neanderthal_tracker", [112, 156, 192], [192, 148, 122], "atlatl");
+
+  // Helper for stylized prehistoric buildings
+  const drawBuilding = (
+    key: string,
+    roof: [number, number, number],
+    wall: [number, number, number],
+    hasFire: boolean,
+  ) => {
+    const [ox, oy] = alloc(key);
+    fillBox(ox, oy, 3, 10, 26, 19, wall[0], wall[1], wall[2]);
+    fillBox(ox, oy, 2, 5, 28, 9, roof[0], roof[1], roof[2]);
+    fillBox(ox, oy, 6, 2, 20, 5, roof[0], roof[1], roof[2]);
+    // Doorway
+    fillBox(ox, oy, 13, 19, 6, 10, 36, 26, 18);
+    if (hasFire) {
+      fillCircle(ox, oy, 16, 13, 3, 252, 146, 38);
+    }
+  };
+
+  drawBuilding("sapiens_hearth", [196, 104, 46], [156, 118, 78], true);
+  drawBuilding("sapiens_tent", [214, 154, 96], [178, 128, 78], false);
+  drawBuilding("sapiens_lodge", [176, 92, 44], [134, 96, 62], false);
+  drawBuilding("sapiens_knapping_pit", [122, 112, 104], [92, 86, 82], false);
+  drawBuilding("sapiens_totem_mound", [188, 86, 56], [138, 114, 88], true);
+
+  drawBuilding("neanderthal_hearth", [82, 118, 154], [118, 118, 124], true);
+  drawBuilding("neanderthal_lodge", [104, 136, 166], [168, 158, 142], false);
+  drawBuilding("neanderthal_pit", [72, 104, 138], [108, 104, 102], false);
+  drawBuilding("neanderthal_forge", [96, 106, 118], [84, 84, 92], true);
+  drawBuilding("neanderthal_cairn", [112, 132, 152], [128, 128, 132], false);
+
+  return { width, height, rgba, regions };
+}
+
 /**
  * Procedural 32x32 pixel-art sprite atlas backed by an offscreen HTMLCanvasElement.
  * Uses the exact same SpriteRegion map interface as an external PNG sprite sheet,
@@ -14,200 +216,20 @@ export class SpriteAtlas {
   readonly canvas: HTMLCanvasElement;
   readonly width: number;
   readonly height: number;
-  readonly regions: Map<string, SpriteRegion> = new Map();
+  readonly regions: Map<string, SpriteRegion>;
 
   constructor() {
-    const cell = 32;
-    const cols = 8;
-    const rows = 4;
-    this.width = cols * cell;
-    this.height = rows * cell;
-    const rgba = new Uint8ClampedArray(this.width * this.height * 4);
-
-    const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
-      if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
-      const i = (y * this.width + x) * 4;
-      rgba[i] = r;
-      rgba[i + 1] = g;
-      rgba[i + 2] = b;
-      rgba[i + 3] = a;
-    };
-
-    const fillCircle = (
-      ox: number,
-      oy: number,
-      cx: number,
-      cy: number,
-      rad: number,
-      r: number,
-      g: number,
-      b: number,
-    ) => {
-      for (let dy = -rad; dy <= rad; dy++) {
-        for (let dx = -rad; dx <= rad; dx++) {
-          if (dx * dx + dy * dy <= rad * rad) {
-            setPx(ox + cx + dx, oy + cy + dy, r, g, b, 255);
-          }
-        }
-      }
-    };
-
-    const fillBox = (
-      ox: number,
-      oy: number,
-      x0: number,
-      y0: number,
-      w: number,
-      h: number,
-      r: number,
-      g: number,
-      b: number,
-    ) => {
-      for (let dy = 0; dy < h; dy++) {
-        for (let dx = 0; dx < w; dx++) {
-          setPx(ox + x0 + dx, oy + y0 + dy, r, g, b, 255);
-        }
-      }
-    };
-
-    let slot = 0;
-    const alloc = (key: string): [number, number] => {
-      const col = slot % cols;
-      const row = Math.floor(slot / cols);
-      slot++;
-      const ox = col * cell;
-      const oy = row * cell;
-      this.regions.set(key, { x: ox, y: oy, w: cell, h: cell });
-      return [ox, oy];
-    };
-
-    // Terrain tiles
-    const paintTerrain = (
-      key: string,
-      base: [number, number, number],
-      speck: [number, number, number],
-    ) => {
-      const [ox, oy] = alloc(key);
-      for (let y = 0; y < cell; y++) {
-        for (let x = 0; x < cell; x++) {
-          const hash = ((x * 73856093) ^ (y * 19349663)) & 15;
-          const c = hash === 0 ? speck : base;
-          setPx(ox + x, oy + y, c[0], c[1], c[2], 255);
-        }
-      }
-    };
-
-    paintTerrain("tile_grass", [76, 114, 58], [92, 134, 68]);
-    paintTerrain("tile_dirt", [132, 102, 68], [148, 118, 82]);
-    paintTerrain("tile_cleared", [112, 108, 66], [96, 90, 56]);
-    paintTerrain("tile_water", [42, 86, 138], [58, 108, 162]);
-    paintTerrain("tile_shallow", [74, 128, 154], [98, 152, 174]);
-    paintTerrain("tile_rock", [96, 94, 92], [122, 120, 116]);
-
-    // Forest tile (pine/broadleaf canopy over grass)
-    {
-      const [ox, oy] = alloc("tile_forest");
-      fillBox(ox, oy, 0, 0, 32, 32, 64, 98, 50);
-      fillBox(ox, oy, 13, 20, 6, 10, 92, 62, 36);
-      fillCircle(ox, oy, 16, 14, 11, 34, 78, 36);
-      fillCircle(ox, oy, 13, 11, 7, 48, 102, 46);
-      fillCircle(ox, oy, 19, 12, 6, 42, 92, 42);
-    }
-
-    // Resource nodes
-    {
-      const [ox, oy] = alloc("res_food");
-      fillCircle(ox, oy, 16, 17, 10, 46, 106, 44);
-      fillCircle(ox, oy, 12, 14, 3, 208, 54, 64);
-      fillCircle(ox, oy, 19, 13, 3, 224, 68, 76);
-      fillCircle(ox, oy, 16, 20, 3, 196, 46, 58);
-    }
-    {
-      const [ox, oy] = alloc("res_flint");
-      fillBox(ox, oy, 6, 14, 20, 12, 72, 76, 84);
-      fillBox(ox, oy, 10, 8, 12, 10, 112, 120, 132);
-      fillBox(ox, oy, 13, 10, 5, 5, 168, 182, 198);
-    }
-
-    // Helper to draw stylized hominid unit sprites
-    const drawUnit = (
-      key: string,
-      tunic: [number, number, number],
-      skin: [number, number, number],
-      weapon: "club" | "spear" | "atlatl" | "torch" | "basket",
-    ) => {
-      const [ox, oy] = alloc(key);
-      // Ground shadow
-      fillCircle(ox, oy, 16, 26, 7, 28, 34, 24);
-      // Body
-      fillBox(ox, oy, 11, 13, 10, 11, tunic[0], tunic[1], tunic[2]);
-      // Head
-      fillCircle(ox, oy, 16, 9, 4, skin[0], skin[1], skin[2]);
-      // Hair
-      fillBox(ox, oy, 12, 4, 8, 3, 46, 32, 22);
-      // Weapon/tool
-      if (weapon === "spear" || weapon === "atlatl") {
-        fillBox(ox, oy, 22, 4, 2, 22, 146, 102, 58);
-        fillBox(ox, oy, 21, 2, 4, 4, 198, 208, 218);
-      } else if (weapon === "club") {
-        fillBox(ox, oy, 21, 8, 4, 14, 124, 84, 44);
-        fillBox(ox, oy, 20, 6, 6, 5, 142, 98, 54);
-      } else if (weapon === "torch") {
-        fillBox(ox, oy, 22, 9, 2, 14, 120, 78, 38);
-        fillCircle(ox, oy, 23, 7, 3, 250, 152, 42);
-      } else {
-        fillBox(ox, oy, 7, 16, 5, 6, 186, 148, 86);
-      }
-    };
-
-    // Sapiens units (warm ochre)
-    drawUnit("sapiens_forager", [215, 118, 52], [204, 158, 124], "basket");
-    drawUnit("sapiens_spear_runner", [225, 104, 42], [204, 158, 124], "spear");
-    drawUnit("sapiens_atlatl", [235, 142, 62], [204, 158, 124], "atlatl");
-    drawUnit("sapiens_fire_bearer", [198, 72, 48], [204, 158, 124], "torch");
-
-    // Neanderthal units (glacier slate blue)
-    drawUnit("neanderthal_gatherer", [92, 138, 178], [192, 148, 122], "basket");
-    drawUnit("neanderthal_club_breaker", [72, 122, 168], [192, 148, 122], "club");
-    drawUnit("neanderthal_spearman", [64, 108, 156], [192, 148, 122], "spear");
-    drawUnit("neanderthal_tracker", [112, 156, 192], [192, 148, 122], "atlatl");
-
-    // Helper for stylized prehistoric buildings
-    const drawBuilding = (
-      key: string,
-      roof: [number, number, number],
-      wall: [number, number, number],
-      hasFire: boolean,
-    ) => {
-      const [ox, oy] = alloc(key);
-      fillBox(ox, oy, 3, 10, 26, 19, wall[0], wall[1], wall[2]);
-      fillBox(ox, oy, 2, 5, 28, 9, roof[0], roof[1], roof[2]);
-      fillBox(ox, oy, 6, 2, 20, 5, roof[0], roof[1], roof[2]);
-      // Doorway
-      fillBox(ox, oy, 13, 19, 6, 10, 36, 26, 18);
-      if (hasFire) {
-        fillCircle(ox, oy, 16, 13, 3, 252, 146, 38);
-      }
-    };
-
-    drawBuilding("sapiens_hearth", [196, 104, 46], [156, 118, 78], true);
-    drawBuilding("sapiens_tent", [214, 154, 96], [178, 128, 78], false);
-    drawBuilding("sapiens_lodge", [176, 92, 44], [134, 96, 62], false);
-    drawBuilding("sapiens_knapping_pit", [122, 112, 104], [92, 86, 82], false);
-    drawBuilding("sapiens_totem_mound", [188, 86, 56], [138, 114, 88], true);
-
-    drawBuilding("neanderthal_hearth", [82, 118, 154], [118, 118, 124], true);
-    drawBuilding("neanderthal_lodge", [104, 136, 166], [168, 158, 142], false);
-    drawBuilding("neanderthal_pit", [72, 104, 138], [108, 104, 102], false);
-    drawBuilding("neanderthal_forge", [96, 106, 118], [84, 84, 92], true);
-    drawBuilding("neanderthal_cairn", [112, 132, 152], [128, 128, 132], false);
+    const data = generateAtlasPixels();
+    this.width = data.width;
+    this.height = data.height;
+    this.regions = data.regions;
 
     const canvas = document.createElement("canvas");
     canvas.width = this.width;
     canvas.height = this.height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Failed to initialize 2D context for SpriteAtlas");
-    const img = new ImageData(rgba, this.width, this.height);
+    const img = new ImageData(data.rgba, this.width, this.height);
     ctx.putImageData(img, 0, 0);
     this.canvas = canvas;
   }

@@ -47,7 +47,7 @@ class ClanfireWebApp {
   private accumulator = 0;
 
   async start(): Promise<void> {
-    this.keybinds = await loadKeybinds("/config/keybinds.json");
+    this.keybinds = await loadKeybinds("./config/keybinds.json");
     this.parseUrlParams();
     this.initMatch();
     this.resizeCanvas();

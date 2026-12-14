@@ -97,7 +97,7 @@ export function mergeKeybinds(parsed: Partial<KeybindConfig>): KeybindConfig {
   };
 }
 
-export async function loadKeybinds(url = "/config/keybinds.json"): Promise<KeybindConfig> {
+export async function loadKeybinds(url = "./config/keybinds.json"): Promise<KeybindConfig> {
   try {
     if (typeof fetch !== "function") {
       return structuredClone(DEFAULT_KEYBINDS);

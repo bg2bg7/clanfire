@@ -8,6 +8,7 @@
     "dev": "bun run scripts/dev-server.ts",
     "start": "bun run scripts/dev-server.ts",
     "build": "bun run scripts/build-web.ts",
+    "assets:readme": "bun run scripts/generate-readme-assets.ts",
     "headless": "bun run src/cli/headless.ts",
     "test": "bun test",
     "test:sim": "bun test tests/sim.*.test.ts",
