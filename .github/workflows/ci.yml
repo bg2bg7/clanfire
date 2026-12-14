@@ -58,6 +58,7 @@ jobs:
           cmake -S "vendor/SDL3-${SDL3_VERSION}" -B vendor/sdl3-build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="${PWD}/vendor/sdl3-install" \
+            -DSDL_UNIX_CONSOLE_BUILD=ON \
             -DSDL_SHARED=ON \
             -DSDL_STATIC=OFF \
             -DSDL_AUDIO=OFF \
