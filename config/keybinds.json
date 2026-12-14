@@ -1,0 +1,42 @@
+{
+  "$comment": "All cursor-targeted hotkeys act at the current mouse cursor position (world or minimap) without requiring a mouse click. Mouse clicks remain active alongside hotkeys.",
+  "selection": {
+    "selectOrBoxHold": "Space",
+    "cycleSubgroup": "Tab",
+    "idleWorker": "Period",
+    "allCombat": "Comma",
+    "boxHoldThresholdMs": 160,
+    "doubleTapWindowMs": 320
+  },
+  "commands": {
+    "smart": "KeyE",
+    "move": "KeyQ",
+    "attackMove": "KeyA",
+    "patrol": "KeyP",
+    "stop": "KeyS",
+    "holdPosition": "KeyH",
+    "setRally": "KeyR",
+    "buildMenu": "KeyB",
+    "cancel": "Escape",
+    "confirm": "Enter"
+  },
+  "productionGrid": ["KeyZ", "KeyX", "KeyC", "KeyV"],
+  "abilities": {
+    "slot0": { "key": "KeyD", "confirmClick": false },
+    "slot1": { "key": "KeyF", "confirmClick": false }
+  },
+  "buildGrid": {
+    "townHall": "KeyH",
+    "housing": "KeyT",
+    "barracks": "KeyB",
+    "forge": "KeyK",
+    "special": "KeyM"
+  },
+  "camera": {
+    "panUp": "ArrowUp",
+    "panDown": "ArrowDown",
+    "panLeft": "ArrowLeft",
+    "panRight": "ArrowRight",
+    "centerSelection": "KeyC"
+  }
+}
