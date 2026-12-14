@@ -68,7 +68,7 @@ function applyDamage(world: World, target: CombatTarget, rawDamage: number): voi
   target.hp -= dmg;
   if (target.hp <= 0) {
     if (target.kind === "unit") {
-      world.removeUnit(target.id);
+      world.removeUnit(target.id, true);
     } else {
       world.removeBuilding(target.id);
     }
@@ -158,6 +158,54 @@ export function executeAbilityCast(
         radiusSubTiles: ab.radiusSubTiles,
         remainingTicks: 1200, // persists up to 60s until triggered
         triggered: false,
+      });
+      return true;
+    }
+    case "highlandMend": {
+      for (const u of world.units.values()) {
+        if (u.owner !== caster.owner) continue;
+        if (distSub(caster.x, caster.y, u.x, u.y) <= ab.radiusSubTiles) {
+          u.hp = Math.min(u.maxHp, u.hp + 28);
+        }
+      }
+      const eid = world.allocId();
+      world.effects.set(eid, {
+        id: eid,
+        owner: caster.owner,
+        kind: "highlandMend",
+        x: caster.x,
+        y: caster.y,
+        radiusSubTiles: ab.radiusSubTiles,
+        remainingTicks: ab.durationTicks,
+        triggered: true,
+      });
+      return true;
+    }
+    case "obsidianVolley": {
+      for (const u of Array.from(world.units.values())) {
+        if (u.owner === caster.owner) continue;
+        if (distSub(targetX, targetY, u.x, u.y) <= ab.radiusSubTiles) {
+          applyDamage(world, u, 18);
+        }
+      }
+      for (const b of Array.from(world.buildings.values())) {
+        if (b.owner === caster.owner) continue;
+        const pos = getTargetPos(world, b);
+        const d = Math.max(0, distSub(targetX, targetY, pos.x, pos.y) - pos.extraRadius);
+        if (d <= ab.radiusSubTiles) {
+          applyDamage(world, b, 18);
+        }
+      }
+      const eid = world.allocId();
+      world.effects.set(eid, {
+        id: eid,
+        owner: caster.owner,
+        kind: "obsidianVolley",
+        x: targetX,
+        y: targetY,
+        radiusSubTiles: ab.radiusSubTiles,
+        remainingTicks: ab.durationTicks,
+        triggered: true,
       });
       return true;
     }

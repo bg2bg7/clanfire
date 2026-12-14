@@ -20,7 +20,7 @@ export interface AtlasPixelData {
 export function generateAtlasPixels(): AtlasPixelData {
   const cell = 32;
   const cols = 8;
-  const rows = 4;
+  const rows = 6;
   const width = cols * cell;
   const height = rows * cell;
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -147,7 +147,7 @@ export function generateAtlasPixels(): AtlasPixelData {
     key: string,
     tunic: [number, number, number],
     skin: [number, number, number],
-    weapon: "club" | "spear" | "atlatl" | "torch" | "basket",
+    weapon: "club" | "spear" | "atlatl" | "torch" | "basket" | "blade" | "sling" | "staff",
   ) => {
     const [ox, oy] = alloc(key);
     // Ground shadow
@@ -168,6 +168,21 @@ export function generateAtlasPixels(): AtlasPixelData {
     } else if (weapon === "torch") {
       fillBox(ox, oy, 22, 9, 2, 14, 120, 78, 38);
       fillCircle(ox, oy, 23, 7, 3, 250, 152, 42);
+    } else if (weapon === "blade") {
+      // Carved bone hilt + dark gleaming obsidian blade
+      fillBox(ox, oy, 21, 16, 3, 5, 218, 198, 146);
+      fillBox(ox, oy, 22, 6, 3, 10, 56, 48, 72);
+      fillBox(ox, oy, 23, 7, 1, 8, 186, 152, 218);
+    } else if (weapon === "sling") {
+      // Highland leather sling & glowing obsidian stone
+      fillBox(ox, oy, 21, 10, 2, 10, 168, 132, 86);
+      fillCircle(ox, oy, 24, 8, 3, 74, 58, 96);
+      fillBox(ox, oy, 23, 7, 2, 2, 196, 168, 228);
+    } else if (weapon === "staff") {
+      // Carved bone staff with amethyst/emerald highland crystal
+      fillBox(ox, oy, 22, 7, 2, 18, 214, 196, 152);
+      fillCircle(ox, oy, 23, 5, 3, 168, 122, 214);
+      fillBox(ox, oy, 22, 4, 2, 2, 132, 236, 178);
     } else {
       fillBox(ox, oy, 7, 16, 5, 6, 186, 148, 86);
     }
@@ -184,6 +199,12 @@ export function generateAtlasPixels(): AtlasPixelData {
   drawUnit("neanderthal_club_breaker", [72, 122, 168], [192, 148, 122], "club");
   drawUnit("neanderthal_spearman", [64, 108, 156], [192, 148, 122], "spear");
   drawUnit("neanderthal_tracker", [112, 156, 192], [192, 148, 122], "atlatl");
+
+  // Denisovan units (highland amethyst & carved bone)
+  drawUnit("denisovan_artisan", [148, 108, 172], [198, 156, 126], "basket");
+  drawUnit("denisovan_blade_warden", [126, 86, 156], [198, 156, 126], "blade");
+  drawUnit("denisovan_sling_caster", [164, 118, 188], [198, 156, 126], "sling");
+  drawUnit("denisovan_bone_mystic", [112, 74, 146], [198, 156, 126], "staff");
 
   // Helper for stylized prehistoric buildings
   const drawBuilding = (
@@ -215,6 +236,23 @@ export function generateAtlasPixels(): AtlasPixelData {
   drawBuilding("neanderthal_forge", [96, 106, 118], [84, 84, 92], true);
   drawBuilding("neanderthal_cairn", [112, 132, 152], [128, 128, 132], false);
 
+  drawBuilding("denisovan_hearth", [148, 104, 174], [186, 170, 136], true);
+  drawBuilding("denisovan_yurt", [166, 126, 188], [198, 182, 144], false);
+  drawBuilding("denisovan_hall", [124, 86, 154], [148, 138, 126], false);
+  drawBuilding("denisovan_workshop", [112, 92, 132], [102, 96, 108], true);
+
+  // Denisovan Obsidian Spire (stepped highland watchtower with glowing obsidian crest)
+  {
+    const [ox, oy] = alloc("denisovan_spire");
+    fillBox(ox, oy, 5, 22, 22, 7, 134, 124, 116);
+    fillBox(ox, oy, 8, 15, 16, 8, 148, 108, 172);
+    fillBox(ox, oy, 11, 8, 10, 8, 92, 74, 114);
+    fillBox(ox, oy, 13, 2, 6, 7, 56, 46, 76);
+    fillCircle(ox, oy, 16, 6, 3, 186, 142, 226);
+    fillBox(ox, oy, 15, 5, 2, 2, 138, 240, 184);
+    fillBox(ox, oy, 14, 23, 4, 6, 36, 26, 18);
+  }
+
   // Flint Quarry / Camp extractors built directly on Flint outcrops
   const drawQuarry = (key: string, accent: [number, number, number]) => {
     const [ox, oy] = alloc(key);
@@ -230,6 +268,7 @@ export function generateAtlasPixels(): AtlasPixelData {
   };
   drawQuarry("sapiens_quarry", [215, 118, 52]);
   drawQuarry("neanderthal_quarry", [92, 138, 178]);
+  drawQuarry("denisovan_quarry", [148, 108, 172]);
 
   return { width, height, rgba, regions };
 }

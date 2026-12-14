@@ -280,6 +280,24 @@ export class WorldRenderer {
         ctx.stroke();
         ctx.fillStyle = "rgba(255, 186, 72, 0.25)";
         ctx.fill();
+      } else if (e.kind === "highlandMend") {
+        const rPx = Math.max(12, (e.radiusSubTiles / 1000) * TILE_PX * 0.55);
+        ctx.strokeStyle = "rgba(116, 232, 164, 0.88)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, rPx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(148, 108, 172, 0.22)";
+        ctx.fill();
+      } else if (e.kind === "obsidianVolley") {
+        const rPx = Math.max(14, (e.radiusSubTiles / 1000) * TILE_PX);
+        ctx.strokeStyle = "rgba(186, 134, 224, 0.92)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, rPx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(148, 108, 172, 0.30)";
+        ctx.fill();
       } else {
         ctx.strokeStyle = "rgba(180, 140, 86, 0.9)";
         ctx.lineWidth = 1.5;

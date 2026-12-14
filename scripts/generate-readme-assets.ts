@@ -603,7 +603,26 @@ async function main() {
   );
   await Bun.write("docs/assets/neanderthal-showcase.png", neanderthal.toPNG());
 
-  // 4. Resources & Terrain showcase
+  // 4. Denisovans showcase
+  const denisovan = generateShowcase(
+    atlas,
+    "DENISOVANS - THE HIGHLAND CRAFTERS",
+    [176, 134, 206],
+    [
+      { key: "denisovan_artisan", label: "ARTISAN" },
+      { key: "denisovan_blade_warden", label: "WARDEN" },
+      { key: "denisovan_sling_caster", label: "SLING" },
+      { key: "denisovan_bone_mystic", label: "MYSTIC" },
+      { key: "denisovan_hearth", label: "HEARTH" },
+      { key: "denisovan_yurt", label: "SHELTER" },
+      { key: "denisovan_hall", label: "HALL" },
+      { key: "denisovan_workshop", label: "WORKSHP" },
+      { key: "denisovan_spire", label: "SPIRE" },
+    ],
+  );
+  await Bun.write("docs/assets/denisovan-showcase.png", denisovan.toPNG());
+
+  // 5. Resources & Terrain showcase
   const resources = generateShowcase(atlas, "RESOURCES & TERRAIN", [238, 206, 118], [
     { key: "res_food", label: "FOOD" },
     { key: "tile_forest", label: "TIMBER" },
@@ -617,7 +636,7 @@ async function main() {
   ]);
   await Bun.write("docs/assets/resources-showcase.png", resources.toPNG());
 
-  // 5. Individual crisp 64x64 icons for inline README tables
+  // 6. Individual crisp 64x64 icons for inline README tables
   const iconKeys = [
     "res_food",
     "tile_forest",
@@ -626,6 +645,8 @@ async function main() {
     "sapiens_fire_bearer",
     "neanderthal_hearth",
     "neanderthal_cairn",
+    "denisovan_hearth",
+    "denisovan_spire",
   ];
   for (const key of iconKeys) {
     const icon = generateSingleIcon(atlas, key, 2);

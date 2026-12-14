@@ -1,4 +1,4 @@
-import { getFaction } from "../data/factions/index.ts";
+import { FACTIONS, getFaction } from "../data/factions/index.ts";
 import type {
   BuildingDef,
   FactionDef,
@@ -12,6 +12,7 @@ import { FogOfWar } from "./fog.ts";
 import { DeterministicRng } from "./rng.ts";
 import { findPath } from "./pathfinding.ts";
 import { getSeasonAtTick, type SeasonState } from "./seasons.ts";
+import { TriggerEngine } from "./triggers.ts";
 import {
   FULL_EFFICIENCY_PERMILLE,
   HALF_TILE,
@@ -64,6 +65,8 @@ export class World {
   readonly map: GameMap;
   readonly fog: FogOfWar;
   readonly rng: DeterministicRng;
+  readonly triggers: TriggerEngine;
+  readonly useCustomVictory: boolean;
   readonly players: Map<PlayerId, PlayerState> = new Map();
   readonly units: Map<EntityId, UnitEntity> = new Map();
   readonly buildings: Map<EntityId, BuildingEntity> = new Map();
@@ -79,6 +82,8 @@ export class World {
   constructor(config: MatchConfig) {
     this.map = new GameMap(config.map);
     this.rng = new DeterministicRng(config.seed);
+    this.triggers = new TriggerEngine(config.map);
+    this.useCustomVictory = config.map.useCustomVictory === true;
     this.fog = new FogOfWar(
       config.map.width,
       config.map.height,
@@ -96,11 +101,15 @@ export class World {
       if (!faction.implemented) {
         throw new Error(`Faction ${pCfg.faction} is not implemented yet.`);
       }
+      const mapPlayerCfg = config.map.players?.find((mp) => mp.id === pCfg.id);
+      const startRes = mapPlayerCfg?.startingResources;
       const player: PlayerState = {
         id: pCfg.id,
         faction: pCfg.faction,
         isAI: pCfg.isAI,
-        resources: { food: 160, timber: 160, flint: 60 },
+        resources: startRes
+          ? { food: startRes.food, timber: startRes.timber, flint: startRes.flint }
+          : { food: 160, timber: 160, flint: 60 },
         supplyUsed: 0,
         supplyCap: 0,
         researchedTechs: new Set<string>(),
@@ -108,8 +117,9 @@ export class World {
       };
       this.players.set(pCfg.id, player);
 
+      const spawnDefaultBase = mapPlayerCfg?.spawnDefaultBase ?? true;
       const start = config.map.starts.find((s) => s.playerId === pCfg.id);
-      if (start) {
+      if (start && spawnDefaultBase) {
         const hearth = this.spawnBuilding(
           pCfg.id,
           faction.startingTownHall,
@@ -134,6 +144,33 @@ export class World {
       }
     }
 
+    // Spawn pre-placed scenario buildings
+    for (const pb of config.map.placedBuildings ?? []) {
+      if (!this.players.has(pb.owner)) continue;
+      try {
+        const b = this.spawnBuilding(pb.owner, pb.defId, pb.tileX, pb.tileY, pb.complete ?? true);
+        if (typeof pb.hp === "number" && pb.hp > 0) {
+          b.hp = Math.min(b.maxHp, Math.floor(pb.hp));
+        }
+      } catch {
+        // Skip invalid custom building placement
+      }
+    }
+
+    // Spawn pre-placed scenario units
+    for (const pu of config.map.placedUnits ?? []) {
+      if (!this.players.has(pu.owner)) continue;
+      try {
+        const center = tileToSubCenter(pu.tileX, pu.tileY);
+        const u = this.spawnUnit(pu.owner, pu.defId, center.x, center.y);
+        if (typeof pu.hp === "number" && pu.hp > 0) {
+          u.hp = Math.min(u.maxHp, Math.floor(pu.hp));
+        }
+      } catch {
+        // Skip invalid custom unit placement
+      }
+    }
+
     this.recomputeSupply();
     this.updateFog();
   }
@@ -148,22 +185,36 @@ export class World {
     return getFaction(p.faction);
   }
 
+  lookupUnitDef(owner: PlayerId, defId: string): UnitDef {
+    const faction = this.getFactionForPlayer(owner);
+    if (faction.units[defId]) return faction.units[defId]!;
+    for (const f of Object.values(FACTIONS)) {
+      if (f.units[defId]) return f.units[defId]!;
+    }
+    throw new Error(`Unknown unitDef ${defId}`);
+  }
+
+  lookupBuildingDef(owner: PlayerId, defId: string): BuildingDef {
+    const faction = this.getFactionForPlayer(owner);
+    if (faction.buildings[defId]) return faction.buildings[defId]!;
+    for (const f of Object.values(FACTIONS)) {
+      if (f.buildings[defId]) return f.buildings[defId]!;
+    }
+    throw new Error(`Unknown buildingDef ${defId}`);
+  }
+
   getUnitDef(unit: UnitEntity): UnitDef {
-    const def = this.getFactionForPlayer(unit.owner).units[unit.defId];
-    if (!def) throw new Error(`Unknown unitDef ${unit.defId}`);
-    return def;
+    return this.lookupUnitDef(unit.owner, unit.defId);
   }
 
   getBuildingDef(building: BuildingEntity): BuildingDef {
-    const def = this.getFactionForPlayer(building.owner).buildings[building.defId];
-    if (!def) throw new Error(`Unknown buildingDef ${building.defId}`);
-    return def;
+    return this.lookupBuildingDef(building.owner, building.defId);
   }
 
   getEffectiveUnitStats(unit: UnitEntity): EffectiveUnitStats {
     const player = this.players.get(unit.owner)!;
     const faction = getFaction(player.faction);
-    const def = faction.units[unit.defId]!;
+    const def = this.lookupUnitDef(unit.owner, unit.defId);
 
     let damage = def.damage;
     let armor = def.armor;
@@ -289,9 +340,7 @@ export class World {
   }
 
   spawnUnit(owner: PlayerId, defId: string, x: number, y: number): UnitEntity {
-    const faction = this.getFactionForPlayer(owner);
-    const def = faction.units[defId];
-    if (!def) throw new Error(`Invalid unitDef ${defId}`);
+    const def = this.lookupUnitDef(owner, defId);
     const id = this.allocId();
     const unit: UnitEntity = {
       kind: "unit",
@@ -329,9 +378,7 @@ export class World {
     ty: number,
     complete: boolean,
   ): BuildingEntity {
-    const faction = this.getFactionForPlayer(owner);
-    const def = faction.buildings[defId];
-    if (!def) throw new Error(`Invalid buildingDef ${defId}`);
+    const def = this.lookupBuildingDef(owner, defId);
     const id = this.allocId();
     const rallySpot = this.findSpawnTileNearRect(tx, ty, def.footprintW, def.footprintH);
     const rallyCenter = rallySpot
@@ -375,7 +422,11 @@ export class World {
     return building;
   }
 
-  removeUnit(id: EntityId): void {
+  removeUnit(id: EntityId, countAsDeath = false): void {
+    const u = this.units.get(id);
+    if (u && countAsDeath) {
+      this.triggers.recordUnitDeath(u.owner, u.defId);
+    }
     this.units.delete(id);
     this.recomputeSupply();
   }
@@ -822,7 +873,7 @@ export class World {
   }
 
   private checkVictory(): void {
-    if (this.winner !== null) return;
+    if (this.winner !== null || this.useCustomVictory) return;
     const alivePlayers: PlayerId[] = [];
     for (const p of this.players.values()) {
       let hasAssets = false;
@@ -889,6 +940,7 @@ export class World {
     tickProjectiles(this);
     tickActiveEffects(this);
     tickProductionAndResearch(this);
+    this.triggers.tick(this);
     this.updateFog();
     this.checkVictory();
   }

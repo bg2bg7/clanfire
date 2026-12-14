@@ -172,7 +172,7 @@ export interface Projectile {
 export interface ActiveEffect {
   id: EntityId;
   owner: PlayerId;
-  kind: "torchFlare" | "snareTrap";
+  kind: "torchFlare" | "snareTrap" | "highlandMend" | "obsidianVolley";
   x: number;
   y: number;
   radiusSubTiles: number;

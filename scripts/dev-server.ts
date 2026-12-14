@@ -1,8 +1,8 @@
 const PORT = Number(process.env.PORT) || 3000;
 
-async function buildAppBundle(): Promise<Response> {
+async function buildBundle(entrypoint: string): Promise<Response> {
   const result = await Bun.build({
-    entrypoints: ["src/web/app.ts"],
+    entrypoints: [entrypoint],
     target: "browser",
     format: "esm",
     sourcemap: "inline",
@@ -44,8 +44,26 @@ const server = Bun.serve({
       });
     }
 
+    if (path === "/editor" || path === "/editor/" || path === "/editor.html") {
+      return new Response(Bun.file("web/editor.html"), {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     if (path === "/styles.css") {
       return new Response(Bun.file("web/styles.css"), {
+        headers: {
+          "Content-Type": "text/css; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (path === "/editor.css") {
+      return new Response(Bun.file("web/editor.css"), {
         headers: {
           "Content-Type": "text/css; charset=utf-8",
           "Cache-Control": "no-store",
@@ -63,7 +81,11 @@ const server = Bun.serve({
     }
 
     if (path === "/app.js") {
-      return buildAppBundle();
+      return buildBundle("src/web/app.ts");
+    }
+
+    if (path === "/editor.js") {
+      return buildBundle("src/web/editor/editorApp.ts");
     }
 
     return new Response("Not Found", { status: 404 });
@@ -71,3 +93,4 @@ const server = Bun.serve({
 });
 
 console.log(`Clanfire dev server running at http://localhost:${server.port}`);
+console.log(`Clanfire map editor running at http://localhost:${server.port}/editor`);

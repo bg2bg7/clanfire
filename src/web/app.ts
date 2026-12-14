@@ -1,4 +1,4 @@
-import type { FactionId } from "../data/schema.ts";
+import type { FactionId, MapDef } from "../data/schema.ts";
 import { createRiverValleyMap } from "../data/maps/river_valley.ts";
 import { InputController } from "../input/controller.ts";
 import { loadKeybinds, type KeybindConfig } from "../input/keybinds.ts";
@@ -6,6 +6,7 @@ import { SpriteAtlas } from "../render/atlas.ts";
 import { Camera } from "../render/camera.ts";
 import { WorldRenderer } from "../render/renderer.ts";
 import { SkirmishAI } from "../sim/ai.ts";
+import { validateCustomMapDef } from "../sim/triggers.ts";
 import { TICK_MS, type PlayerId, type SimCommand } from "../sim/types.ts";
 import { World } from "../sim/world.ts";
 import { attachDebugApi, type ClanfireSnapshot, type RestartOptions } from "./debugApi.ts";
@@ -14,9 +15,12 @@ import { BrowserInputBridge } from "./inputBridge.ts";
 import { MinimapRenderer } from "./minimap.ts";
 import { TutorialManager, type TutorialMode } from "./tutorial.ts";
 
+export const EDITOR_MAP_STORAGE_KEY = "clanfire_editor_map";
+
 class ClanfireWebApp {
   private worldCanvas = document.getElementById("world-canvas") as HTMLCanvasElement;
   private minimapCanvas = document.getElementById("minimap-canvas") as HTMLCanvasElement;
+  private triggerMsgEl = document.getElementById("trigger-messages");
   private worldCtx = this.worldCanvas.getContext("2d")!;
   private minimapCtx = this.minimapCanvas.getContext("2d")!;
 
@@ -31,7 +35,7 @@ class ClanfireWebApp {
   private camera!: Camera;
   private input!: InputController;
   private ai0: SkirmishAI | null = null;
-  private ai1!: SkirmishAI;
+  private ai1: SkirmishAI | null = null;
   private inputBridge!: BrowserInputBridge;
 
   private pendingCmds: SimCommand[] = [];
@@ -41,7 +45,9 @@ class ClanfireWebApp {
   private speed = 1;
   private revealFog = false;
   private observerMode = false;
+  private customMap: MapDef | null = null;
   private lastTutorialRenderSig = "";
+  private lastTriggerMsgSig = "";
 
   private lastMs = performance.now();
   private accumulator = 0;
@@ -73,11 +79,33 @@ class ClanfireWebApp {
   private parseUrlParams(): void {
     const params = new URLSearchParams(window.location.search);
     const f = params.get("faction");
-    if (f === "sapiens" || f === "neanderthal") this.faction = f;
+    if (f === "sapiens" || f === "neanderthal" || f === "denisovan") this.faction = f;
     const s = Number(params.get("seed"));
     if (!Number.isNaN(s) && s > 0) this.seed = Math.floor(s);
     if (params.get("fog") === "0" || params.get("reveal") === "1") this.revealFog = true;
     if (params.get("observer") === "1") this.observerMode = true;
+    if (params.get("customMap") === "editor") {
+      try {
+        const raw = localStorage.getItem(EDITOR_MAP_STORAGE_KEY);
+        if (raw) {
+          const parsed = validateCustomMapDef(JSON.parse(raw));
+          if (parsed) {
+            this.customMap = parsed;
+            const p0 = parsed.players?.find((p) => p.id === 0);
+            if (
+              p0 &&
+              (p0.faction === "sapiens" ||
+                p0.faction === "neanderthal" ||
+                p0.faction === "denisovan")
+            ) {
+              this.faction = p0.faction;
+            }
+          }
+        }
+      } catch {
+        // Ignore corrupt localStorage map
+      }
+    }
     const tut = params.get("tutorial");
     if (tut === "hotkeys") {
       this.faction = "sapiens";
@@ -111,25 +139,36 @@ class ClanfireWebApp {
   }
 
   private initMatch(): void {
-    const aiFaction: FactionId = this.faction === "sapiens" ? "neanderthal" : "sapiens";
-    const map = createRiverValleyMap();
+    const map = this.customMap ?? createRiverValleyMap();
+    const p0Cfg = map.players?.find((p) => p.id === 0);
+    const p1Cfg = map.players?.find((p) => p.id === 1);
+    const p0Faction: FactionId = this.customMap && p0Cfg ? p0Cfg.faction : this.faction;
+    const p1Faction: FactionId =
+      this.customMap && p1Cfg
+        ? p1Cfg.faction
+        : p0Faction === "sapiens"
+          ? "neanderthal"
+          : "sapiens";
+    const p0IsAI = this.observerMode || (this.customMap ? p0Cfg?.isAI === true : false);
+    const p1IsAI = this.customMap ? (p1Cfg?.isAI ?? true) : true;
 
     this.world = new World({
       seed: this.seed,
       map,
       players: [
-        { id: 0, faction: this.faction, isAI: this.observerMode },
-        { id: 1, faction: aiFaction, isAI: true },
+        { id: 0, faction: p0Faction, isAI: p0IsAI },
+        { id: 1, faction: p1Faction, isAI: p1IsAI },
       ],
     });
     if (this.tutorial.active && this.tutorial.mode === "hotkeys") {
       this.setupHotkeySandbox();
     }
-    this.ai0 = this.observerMode ? new SkirmishAI(0) : null;
-    this.ai1 = new SkirmishAI(1);
+    this.ai0 = p0IsAI ? new SkirmishAI(0) : null;
+    this.ai1 = p1IsAI ? new SkirmishAI(1) : null;
     this.input = new InputController(0, this.keybinds);
     this.pendingCmds = [];
     this.accumulator = 0;
+    this.lastTriggerMsgSig = "";
 
     const w = this.worldCanvas.clientWidth || 1280;
     const h = this.worldCanvas.clientHeight || 600;
@@ -137,6 +176,7 @@ class ClanfireWebApp {
     this.centerCameraOnPlayer(0);
     this.syncDebugControls();
     this.syncTutorialUi();
+    this.syncTriggerMessages();
   }
 
   private resizeCanvas(): void {
@@ -155,6 +195,11 @@ class ClanfireWebApp {
     if (hearth) {
       const c = this.world.getBuildingCenterSub(hearth);
       this.camera.centerOnWorldSub(c.x, c.y);
+      return;
+    }
+    const unit = Array.from(this.world.units.values()).find((u) => u.owner === playerId);
+    if (unit) {
+      this.camera.centerOnWorldSub(unit.x, unit.y);
     }
   }
 
@@ -164,7 +209,7 @@ class ClanfireWebApp {
     for (let i = 0; i < n; i++) {
       const cmds = this.pendingCmds.splice(0);
       if (this.ai0) cmds.push(...this.ai0.think(this.world));
-      if (!pauseEnemyAI) cmds.push(...this.ai1.think(this.world));
+      if (!pauseEnemyAI && this.ai1) cmds.push(...this.ai1.think(this.world));
       this.world.step(cmds);
     }
   }
@@ -302,7 +347,9 @@ class ClanfireWebApp {
     });
 
     const doRestart = () => {
-      const f = selFaction.value === "neanderthal" ? "neanderthal" : "sapiens";
+      const val = selFaction.value;
+      const f: FactionId =
+        val === "neanderthal" || val === "denisovan" ? val : "sapiens";
       const s = Number(inpSeed.value) || 42;
       this.tutorial.stop();
       this.restart({ faction: f, seed: s, observer: this.observerMode });
@@ -423,7 +470,11 @@ class ClanfireWebApp {
   }
 
   private restart(opts: RestartOptions = {}): ClanfireSnapshot {
-    if (opts.faction === "sapiens" || opts.faction === "neanderthal") {
+    if (
+      opts.faction === "sapiens" ||
+      opts.faction === "neanderthal" ||
+      opts.faction === "denisovan"
+    ) {
       this.faction = opts.faction;
     }
     if (typeof opts.seed === "number" && !Number.isNaN(opts.seed)) {
@@ -495,6 +546,21 @@ class ClanfireWebApp {
     });
   }
 
+  private syncTriggerMessages(): void {
+    if (!this.triggerMsgEl) return;
+    const msgs = this.world.triggers.getActiveMessages(this.world.tick);
+    const sig = msgs.map((m) => `${m.id}`).join(",");
+    if (sig === this.lastTriggerMsgSig) return;
+    this.lastTriggerMsgSig = sig;
+    this.triggerMsgEl.innerHTML = "";
+    for (const m of msgs) {
+      const div = document.createElement("div");
+      div.className = "trigger-msg";
+      div.textContent = m.text;
+      this.triggerMsgEl.appendChild(div);
+    }
+  }
+
   private frame(nowMs: number): void {
     const dtMs = Math.min(100, Math.max(0, nowMs - this.lastMs));
     this.lastMs = nowMs;
@@ -519,6 +585,12 @@ class ClanfireWebApp {
       this.tutorial.update(this.world, this.input, 0);
       this.syncTutorialUi();
     }
+
+    const camCenter = this.world.triggers.consumeCameraCenter();
+    if (camCenter) {
+      this.camera.centerOnWorldSub(camCenter.x, camCenter.y);
+    }
+    this.syncTriggerMessages();
 
     this.worldRenderer.render(this.worldCtx, this.world, this.camera, this.input, 0, {
       revealAllFog: this.revealFog,

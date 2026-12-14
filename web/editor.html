@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clanfire — Map Editor</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231c1916'/><circle cx='16' cy='18' r='8' fill='%23d77634'/><circle cx='16' cy='15' r='4' fill='%23f0c850'/></svg>"
+    />
+    <link rel="stylesheet" href="./editor.css" />
+  </head>
+  <body>
+    <div id="editor-app">
+      <!-- Top Bar -->
+      <header id="editor-topbar">
+        <div class="tb-brand">
+          <a class="btn btn-sm" href="./" title="Back to Clanfire Game">← Game</a>
+          <span class="tb-title">CLANFIRE MAP EDITOR</span>
+          <span id="map-name-badge" class="badge">River Valley (Custom)</span>
+        </div>
+
+        <div class="tb-actions">
+          <button id="btn-new-map" class="btn btn-sm" type="button" title="New blank map">New</button>
+          <button id="btn-load-template" class="btn btn-sm" type="button" title="Reset to River Valley template">River Valley</button>
+          <button id="btn-import" class="btn btn-sm" type="button" title="Import .json map file">Import</button>
+          <button id="btn-export" class="btn btn-sm" type="button" title="Download .json map file">Export</button>
+          <input id="file-import" type="file" accept=".json,application/json" class="hidden" />
+          <span class="tb-sep"></span>
+          <button id="btn-undo" class="btn btn-sm" type="button" title="Undo (Ctrl+Z)">Undo</button>
+          <button id="btn-redo" class="btn btn-sm" type="button" title="Redo (Ctrl+Y)">Redo</button>
+          <span class="tb-sep"></span>
+          <button id="btn-scenario" class="btn btn-sm" type="button">Scenario</button>
+          <button id="btn-triggers" class="btn btn-sm btn-gold" type="button">Triggers (<span id="trigger-count">0</span>)</button>
+          <button id="btn-play-map" class="btn btn-sm btn-accent" type="button" title="Save & playtest in Clanfire">▶ Play Map</button>
+        </div>
+      </header>
+
+      <!-- Secondary Tool Strip (Layers, Owner, View) -->
+      <section id="editor-toolbar" aria-label="Editor Tools">
+        <div class="tool-group" role="group" aria-label="Editing Layer">
+          <button class="btn btn-sm layer-btn active" data-layer="terrain" type="button">Terrain</button>
+          <button class="btn btn-sm layer-btn" data-layer="resources" type="button">Resources</button>
+          <button class="btn btn-sm layer-btn" data-layer="units" type="button">Units</button>
+          <button class="btn btn-sm layer-btn" data-layer="buildings" type="button">Buildings</button>
+          <button class="btn btn-sm layer-btn" data-layer="locations" type="button">Locations</button>
+          <button class="btn btn-sm layer-btn" data-layer="starts" type="button">Starts</button>
+          <button class="btn btn-sm layer-btn" data-layer="select" type="button">Select / Erase</button>
+        </div>
+
+        <div class="tool-group" id="owner-group">
+          <span class="tool-label">Owner</span>
+          <button class="btn btn-sm owner-btn active" data-owner="0" type="button">
+            <span class="swatch swatch-p0"></span>P1
+          </button>
+          <button class="btn btn-sm owner-btn" data-owner="1" type="button">
+            <span class="swatch swatch-p1"></span>P2
+          </button>
+        </div>
+
+        <div class="tool-group">
+          <button id="btn-grid" class="btn btn-sm active" type="button" title="Toggle tile grid (G)">Grid</button>
+          <button id="btn-locs-vis" class="btn btn-sm active" type="button" title="Toggle locations overlay (L)">Locations</button>
+          <button id="btn-zoom-out" class="btn btn-sm" type="button" title="Zoom Out">−</button>
+          <span id="zoom-label" class="mono">100%</span>
+          <button id="btn-zoom-in" class="btn btn-sm" type="button" title="Zoom In">+</button>
+        </div>
+      </section>
+
+      <!-- Main Workspace: Left Sidebar + Map Canvas -->
+      <div id="editor-workspace">
+        <aside id="editor-sidebar">
+          <div id="minimap-box">
+            <canvas id="editor-minimap" width="216" height="216"></canvas>
+          </div>
+
+          <div id="palette-wrap">
+            <div class="palette-header">
+              <span id="palette-title">Terrain Brush</span>
+              <span id="palette-hint" class="mono">Click / Drag</span>
+            </div>
+            <div id="palette-body"></div>
+          </div>
+
+          <div id="inspector-wrap" class="hidden">
+            <div class="palette-header">
+              <span>Selected Object</span>
+              <button id="btn-delete-selected" class="btn btn-xs btn-danger" type="button">Delete</button>
+            </div>
+            <div id="inspector-body"></div>
+          </div>
+        </aside>
+
+        <main id="canvas-wrap">
+          <canvas id="editor-canvas"></canvas>
+          <div id="toast-banner" class="hidden"></div>
+        </main>
+      </div>
+
+      <!-- Status Bar -->
+      <footer id="editor-statusbar">
+        <span id="status-coords" class="mono">Tile: 0, 0</span>
+        <span id="status-terrain" class="mono">Terrain: grass</span>
+        <span id="status-size" class="mono">64×64</span>
+        <span id="status-counts" class="mono">Units: 0 · Bldgs: 0 · Res: 0 · Locs: 0</span>
+        <span class="status-help">Left-click: Paint/Place · Right-drag or WASD: Pan · Wheel: Zoom · Del: Remove</span>
+      </footer>
+    </div>
+
+    <!-- Trigger Editor Modal -->
+    <div id="trigger-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Trigger Editor">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>Trigger Editor</h2>
+          <div class="modal-header-actions">
+            <select id="trigger-template-select" class="input-sm">
+              <option value="">+ Add Preset Template…</option>
+              <option value="briefing">Welcome Briefing Text</option>
+              <option value="wave">Timed Enemy Wave (30s)</option>
+              <option value="ambush">Location Ambush</option>
+              <option value="hold_victory">Reach Location Victory</option>
+            </select>
+            <button id="btn-close-triggers" class="btn btn-sm" type="button">Done</button>
+          </div>
+        </div>
+        <div class="trigger-layout">
+          <div class="trigger-list-col">
+            <div class="col-bar">
+              <span>Triggers</span>
+              <button id="btn-add-trigger" class="btn btn-xs btn-accent" type="button">+ New</button>
+            </div>
+            <div id="trigger-list"></div>
+          </div>
+          <div class="trigger-detail-col" id="trigger-detail"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario Properties Modal -->
+    <div id="scenario-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Scenario Properties">
+      <div class="modal-card modal-narrow">
+        <div class="modal-header">
+          <h2>Scenario Properties</h2>
+          <button id="btn-close-scenario" class="btn btn-sm" type="button">Done</button>
+        </div>
+        <div id="scenario-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- New Map Modal -->
+    <div id="newmap-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="New Map">
+      <div class="modal-card modal-small">
+        <div class="modal-header">
+          <h2>New Blank Map</h2>
+          <button id="btn-close-newmap" class="btn btn-sm" type="button">Cancel</button>
+        </div>
+        <div class="modal-body form-stack">
+          <label class="field">
+            <span>Map Name</span>
+            <input id="newmap-name" type="text" value="Untitled Valley" />
+          </label>
+          <label class="field">
+            <span>Map Size</span>
+            <select id="newmap-size">
+              <option value="32">32 × 32 (Small Skirmish)</option>
+              <option value="48">48 × 48 (Medium)</option>
+              <option value="64" selected>64 × 64 (Standard)</option>
+              <option value="96">96 × 96 (Large)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Base Terrain</span>
+            <select id="newmap-terrain">
+              <option value="grass" selected>Grass</option>
+              <option value="dirt">Dirt</option>
+              <option value="water">Water (Island Map)</option>
+              <option value="forest">Deep Forest</option>
+            </select>
+          </label>
+          <div class="modal-footer">
+            <button id="btn-confirm-newmap" class="btn btn-accent" type="button">Create Map</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./editor.js"></script>
+  </body>
+</html>

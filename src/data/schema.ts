@@ -14,7 +14,9 @@ export type AbilityEffectKind =
   | "warChant"
   | "torchFlare"
   | "ambushLunge"
-  | "snareTrap";
+  | "snareTrap"
+  | "highlandMend"
+  | "obsidianVolley";
 
 export interface AbilityDef {
   id: string;
@@ -139,9 +141,151 @@ export interface MapStartLocation {
   tileY: number;
 }
 
+export interface MapPlayerConfig {
+  id: number;
+  name?: string;
+  faction: FactionId;
+  isAI: boolean;
+  startingResources?: ResourceCost;
+  spawnDefaultBase?: boolean;
+}
+
+export interface MapPlacedUnit {
+  id?: string;
+  owner: number;
+  defId: string;
+  tileX: number;
+  tileY: number;
+  hp?: number;
+}
+
+export interface MapPlacedBuilding {
+  id?: string;
+  owner: number;
+  defId: string;
+  tileX: number;
+  tileY: number;
+  complete?: boolean;
+  hp?: number;
+}
+
+export interface MapLocation {
+  id: string;
+  name: string;
+  x1: number; // inclusive tile X
+  y1: number; // inclusive tile Y
+  x2: number; // inclusive tile X
+  y2: number; // inclusive tile Y
+}
+
+export type TriggerCompareOp = "atLeast" | "atMost" | "exactly";
+
+export type TriggerCondition =
+  | { kind: "always" }
+  | { kind: "elapsedTime"; compare: TriggerCompareOp; seconds: number }
+  | {
+      kind: "bring";
+      playerId: number;
+      unitDefId: string; // "any" or specific unitDefId
+      locationId: string;
+      compare: TriggerCompareOp;
+      count: number;
+    }
+  | {
+      kind: "command";
+      playerId: number;
+      entityDefId: string; // "any_unit" | "any_building" | specific unitDefId or buildingDefId
+      compare: TriggerCompareOp;
+      count: number;
+    }
+  | {
+      kind: "accumulate";
+      playerId: number;
+      resource: ResourceType;
+      compare: TriggerCompareOp;
+      amount: number;
+    }
+  | {
+      kind: "deaths";
+      playerId: number;
+      unitDefId: string; // "any" or specific unitDefId
+      compare: TriggerCompareOp;
+      count: number;
+    }
+  | {
+      kind: "switchIs";
+      switchIndex: number; // 1..16
+      state: "set" | "cleared";
+    }
+  | {
+      kind: "seasonIs";
+      seasonId: "spring" | "summer" | "autumn" | "winter";
+    };
+
+export type TriggerAction =
+  | { kind: "displayText"; text: string; durationSeconds?: number }
+  | {
+      kind: "createUnit";
+      playerId: number;
+      unitDefId: string;
+      count: number;
+      locationId: string;
+    }
+  | {
+      kind: "removeUnitAtLocation";
+      playerId: number;
+      unitDefId: string; // "any" or specific unitDefId
+      locationId: string;
+      count: number; // 0 = all
+    }
+  | {
+      kind: "killUnitAtLocation";
+      playerId: number;
+      unitDefId: string; // "any" or specific unitDefId
+      locationId: string;
+      count: number; // 0 = all
+    }
+  | {
+      kind: "orderUnits";
+      playerId: number;
+      unitDefId: string; // "any" or specific unitDefId
+      fromLocationId: string;
+      toLocationId: string;
+      order: "move" | "attackMove" | "patrol";
+    }
+  | {
+      kind: "setResources";
+      playerId: number;
+      resource: ResourceType;
+      op: "set" | "add" | "subtract";
+      amount: number;
+    }
+  | {
+      kind: "setSwitch";
+      switchIndex: number; // 1..16
+      op: "set" | "clear" | "toggle";
+    }
+  | { kind: "victory"; playerId: number }
+  | { kind: "defeat"; playerId: number }
+  | { kind: "centerView"; locationId: string }
+  | { kind: "preserveTrigger" }
+  | { kind: "comment"; text: string };
+
+export interface MapTrigger {
+  id: string;
+  name: string;
+  enabled: boolean;
+  players: number[]; // owner player IDs (for organizational/Brood War parity)
+  conditions: TriggerCondition[];
+  actions: TriggerAction[];
+  /** Optional minimum seconds between repeat executions when Preserve Trigger is used. */
+  cooldownSeconds?: number;
+}
+
 export interface MapDef {
   id: string;
   name: string;
+  description?: string;
   width: number;
   height: number;
   terrain: TerrainType[]; // row-major width * height
@@ -149,4 +293,11 @@ export interface MapDef {
   brushTimberPerTile: number;
   resources: MapResourceSpawn[];
   starts: MapStartLocation[];
+  players?: MapPlayerConfig[];
+  placedUnits?: MapPlacedUnit[];
+  placedBuildings?: MapPlacedBuilding[];
+  locations?: MapLocation[];
+  triggers?: MapTrigger[];
+  switchNames?: Record<number, string>;
+  useCustomVictory?: boolean;
 }

@@ -23,7 +23,10 @@ High-HP melee bruisers, Thrusting-Spearmen with **Ambush Lunge**, Elder Trackers
 
 ![Homo neanderthalensis units and buildings](docs/assets/neanderthal-showcase.png)
 
-* **Denisovans (*The Highland Crafters*):** Schema-ready stub in `src/data/factions/denisovan.ts` for Faction 3.
+### <img src="docs/assets/icons/denisovan_hearth.png" alt="Highland Hearth" width="24" height="24" align="absmiddle" /> Denisovans — *The Highland Crafters*
+Elite prehistoric artisans featuring Blade-Wardens, Obsidian Slingers with **Obsidian Volley**, Bone-Mystics with **Highland Mend**, and defensive **Obsidian Spires**.
+
+![Denisovans units and buildings](docs/assets/denisovan-showcase.png)
 
 ## 3-Resource Economy & Choppable Forests
 

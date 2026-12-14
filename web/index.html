@@ -43,6 +43,7 @@
           <span id="tick-badge" class="mono">00:00 (t0)</span>
           <button id="btn-tutorial" class="btn btn-sm btn-accent" type="button">Sapiens Tutorial</button>
           <button id="btn-hotkey-tutorial" class="btn btn-sm" type="button">Hotkeys Tutorial</button>
+          <a id="btn-map-editor" class="btn btn-sm" href="./editor">Map Editor</a>
           <button id="btn-toggle-debug" class="btn btn-sm active" type="button">Debug</button>
         </div>
       </header>
@@ -74,6 +75,7 @@
             <select id="dbg-faction">
               <option value="sapiens">Homo sapiens</option>
               <option value="neanderthal">Homo neanderthalensis</option>
+              <option value="denisovan">Denisovans</option>
             </select>
           </label>
           <label class="dbg-field">
@@ -87,6 +89,9 @@
       <!-- Main World Viewport -->
       <main id="viewport-wrap">
         <canvas id="world-canvas"></canvas>
+
+        <!-- Trigger Text Transmission Feed -->
+        <div id="trigger-messages" aria-live="polite"></div>
 
         <!-- Interactive Homo sapiens Tutorial Card -->
         <aside id="tutorial-panel" class="hidden" aria-label="Homo sapiens Tutorial">

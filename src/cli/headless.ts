@@ -10,7 +10,7 @@ let ticks = 600;
 for (const arg of Bun.argv.slice(2)) {
   if (arg.startsWith("--faction=")) {
     const f = arg.slice("--faction=".length);
-    if (f === "sapiens" || f === "neanderthal") faction0 = f;
+    if (f === "sapiens" || f === "neanderthal" || f === "denisovan") faction0 = f;
   } else if (arg.startsWith("--seed=")) {
     const s = Number(arg.slice("--seed=".length));
     if (!Number.isNaN(s)) seed = s;

@@ -622,3 +622,33 @@ kbd {
   text-overflow: ellipsis;
   width: 100%;
 }
+
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+#trigger-messages {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.trigger-msg {
+  padding: 6px 10px;
+  background: rgba(20, 17, 14, 0.88);
+  border: 1px solid var(--border-bright);
+  border-left: 3px solid var(--accent-gold);
+  border-radius: 3px;
+  color: var(--text-main);
+  font-size: 13px;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px #000;
+}
